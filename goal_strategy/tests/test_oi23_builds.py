@@ -109,8 +109,8 @@ def _when_timer(threshold, body):
 
 
 def test_timer_hat_fires_when_clock_crosses(ctx):
-    # main stack drives ~2s; timer hat at 1s fires mid-program, not eagerly
-    xml = _prog(_started(DRIVE.format(i="d1", amt=494, next="") ),
+    # main stack drives ~1s; the 0.7s timer hat fires after it, not eagerly
+    xml = _prog(_started(DRIVE.format(i="d1", amt=494, next="")),
                 _when_timer(0.7, DRIVE.format(i="hat", amt=100, next="")))
     sim = _sim(xml, ctx)
     hat_steps = [p for p in sim.path if p.block_id == "hat"]

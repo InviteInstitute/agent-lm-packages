@@ -120,9 +120,12 @@ def _parse_rungs(node: dict, binding: dict, card: dict, where: str) -> RungSpec:
             base = float(resolve_reference(reference, binding, card))
         except (KeyError, TypeError, ValueError) as exc:
             raise ConfigError(f"{where}: cannot resolve reference {reference!r}: {exc}") from exc
-        edges = tuple(base * float(m) for m in node["edges_as_multiples"])
-    else:
-        edges = tuple(float(e) for e in node["edges"])
+    try:
+        edges = (tuple(base * float(m) for m in node["edges_as_multiples"])
+                 if "edges_as_multiples" in node
+                 else tuple(float(e) for e in node["edges"]))
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ConfigError(f"{where}: edges must be a list of numbers: {exc}") from exc
     if not all(math.isfinite(e) for e in edges):
         raise ConfigError(f"{where}: edges must be finite")
     if list(edges) != sorted(edges):

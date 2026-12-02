@@ -163,8 +163,7 @@ blocks:
         replay stays identical, so pins hold and a battery scenario's paired
         runs draw the same values. Runs whose trajectory depends on it are
         unreproducible IN PRINCIPLE and carry `nondeterministic_variable`;
-        the draw count is a result field, never a flag. random_policy
-        low/high/midpoint brackets the declared range. Incidence 139 runs /
+        the draw count is a result field, never a flag. Incidence 139 runs /
         11 students."}
 
   # ── structural / leaves ──

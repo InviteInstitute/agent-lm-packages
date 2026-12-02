@@ -17,8 +17,8 @@
 # polling mid-block there either). detects=pass with
 # stays_on_island=fail therefore reads FRAGILE boundary
 # strategy, not absence of one.
-# Rollup: NOT wired into _rollup.yaml yet (ruled 2026-08-31 — the T5
-# precedent); the family contributes nothing until the weighting ruling.
+# Rollup: stays_on_island feeds remain_on_island like every other
+# family (flat banded v2 rollup, 2026-09-04: every valid test counts).
 # Constructed deterministically by scripts/generate_battery_cards.py.
 scenario_id: t2b_angled
 family: t2_boundary

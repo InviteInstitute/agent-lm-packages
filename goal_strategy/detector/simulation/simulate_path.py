@@ -431,7 +431,8 @@ class PlaygroundContext:
         contact_forward_reach_mm = float(
             robot.get("contact_forward_reach_mm", 0.0) or 0.0)
 
-        # Field boundary polygon (inner edge of red ring — where down_eye fires).
+        # Field boundary polygon: the island's outer edge (the red ring's outer
+        # edge, reviewer ruling 2026-08-18). down_eye fires at the ring's inner edge.
         # Preferred: explicit field_boundary.polygon_mm section.
         # Fallback: legacy visualization_geometry.island.inner_hex_vertices_mm dict.
         _HEX_VERTEX_ORDER = ["top", "top_right", "bottom_right", "bottom", "bottom_left", "top_left"]
@@ -3773,14 +3774,14 @@ class _Simulator:
         return False
 
     def _eye_near_object(self, eye: str) -> bool:
-        if self.movable_predicates == "ceiling" \
-                and self._movable_world_disturbed():
-            return True
         """Object presence for the given eye. Down eye is floor-tuned (VEX
         docs via reviewer 2026-08-19): only a 3D body under the eye point or
         a floor marking the card declares a defined object (the red line —
         reviewer ruling) registers. Front eye: assumed cone against declared
         3D bodies; legacy omnidirectional fallback without a robot card."""
+        if self.movable_predicates == "ceiling" \
+                and self._movable_world_disturbed():
+            return True
         if eye == "down":
             ex, ey = self._eye_point("down")
             for target in self._sensor_targets():

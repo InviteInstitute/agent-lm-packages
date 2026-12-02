@@ -137,7 +137,7 @@ def _run_features(batt_rows: list, prod: dict | None,
             f["production.exercised_loops_any"] > 0
             or p("procedure_calls") > 0 or p("variable_sets") > 0)
         f["production.procedure_reused_or_parameterized"] = \
-            p("procedure_reused") > 0
+            p("procedure_reused") > 0 or p("procedure_parameterized") > 0
         f["production.calibrated_param_matches"] = p(
             "calibrated_param_matches")   # SMC-1 audit column (may be absent)
         f["production.motion_literal_count"] = p("motion_literal_count")

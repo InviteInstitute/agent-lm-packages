@@ -420,7 +420,9 @@ census-decided for ~99% of this population):
 - `shared_structure_across_variants` — *set of block ids (per test
   family)*: exercised-block overlap across a family's variants;
   VALIDATION-role only (the same source necessarily runs in every
-  variant, so overlap alone cannot demonstrate abstraction).
+  variant, so overlap alone cannot demonstrate abstraction). Not
+  computed in this repository: its extractor, `family_evidence`, was
+  removed as unused in PR #22 along with `cross_variant_outcome_profile`.
 
 ### 4.5 · Task-State Regulation (U / 0 preset progression / 1 state-aware / 2 state-regulated)
 

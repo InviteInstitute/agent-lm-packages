@@ -155,3 +155,45 @@ def test_bracket_sims_share_the_nominal_clock_and_budget(monkeypatch):
     ex.prepare_execution(xml, "t", None, "castle_crashers", run_duration_s=5.0)
     assert len(calls) == 3
     assert all(kw.get("time_budget_s") == 5.0 for kw in calls)
+
+
+def test_a_malformed_rung_edge_is_a_config_error():
+    import pytest
+    from goal_strategy.config import ConfigError, _parse_rungs
+    for node in ({"edges": ["abc"]}, {"edges": None}, {"edges": [1, "x"]}):
+        with pytest.raises(ConfigError, match="edges"):
+            _parse_rungs({**node, "labels": ["a", "b"], "direction": "lower_is_better"},
+                         {}, {}, "t")
+
+
+def test_a_my_block_called_with_an_argument_counts_as_parameterized():
+    # VEX writes argument ids on the call and argument names only on the
+    # definition's prototype. Reading argumentnames from the call made every
+    # parameterized call count as 0, and the combiner never saw the count.
+    from goal_strategy.detector.parsing.parse_blocks import parse_workspace
+    from goal_strategy.rubric_combiner import _run_features
+    from goal_strategy.rubric_evidence import code_evidence, code_evidence_row
+    mut = ('<mutation xmlns="http://www.w3.org/1999/xhtml" proccode="go %s" '
+           'argumentids="[&quot;a1&quot;]"{extra}></mutation>')
+    call = ('<block type="procedures_call" id="c">' + mut.format(extra="")
+            + '<value name="a1"><shadow type="math_number"><field name="NUM">300</field>'
+            '</shadow></value></block>')
+    definition = ('<block type="procedures_definition" id="d"><statement name="custom_block">'
+                  '<shadow type="procedures_prototype" id="dp">'
+                  + mut.format(extra=' argumentnames="[&quot;mm&quot;]"')
+                  + '</shadow></statement><next><block type="pg_drivetrain_drive_for" id="dr">'
+                  '<field name="DIRECTION">fwd</field><field name="UNITS">mm</field>'
+                  '<value name="AMOUNT"><shadow type="math_number"><field name="NUM">100</field>'
+                  '</shadow></value></block></next></block>')
+    xml = ('<xml xmlns="https://developers.google.com/blockly/xml">'
+           f'<block type="pg_events_when_started" id="h"><next>{call}</next></block>'
+           f'{definition}</xml>')
+    program = parse_workspace(xml, "param")
+    from goal_strategy.detector.simulation.simulate_path import simulate_path
+    from goal_strategy.tests.test_rubric_evidence import _ctx
+    ce = code_evidence(program, simulate_path(program, _ctx()))
+    assert ce.procedure_metrics["parameterized_calls"] == 1
+    row = code_evidence_row(ce, program, "r", "v", [], 10.0, {}, {})
+    assert row["procedure_parameterized"] == 1
+    prod = {k: str(v) for k, v in row.items()}
+    assert _run_features([], prod)["production.procedure_reused_or_parameterized"] is True

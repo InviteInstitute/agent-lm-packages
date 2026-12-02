@@ -736,7 +736,8 @@ def code_evidence(program, sim) -> CodeEvidence:
         if b.block_type == "procedures_call":
             code = mut.get("proccode", "?")
             proc_calls[code] = proc_calls.get(code, 0) + 1
-            if (mut.get("argumentnames") or "[]") not in ("", "[]"):
+            # VEX writes argument ids on the call; names live on the prototype.
+            if (mut.get("argumentids") or "[]").strip() not in ("", "[]"):
                 parameterized += 1
     procedure_metrics = {
         "calls": sum(proc_calls.values()),
@@ -837,6 +838,7 @@ CODE_EVIDENCE_HEADER = [
     # Executed state-gating is the SMC-2 scoring variant, and the sensor-field
     # list is the mis-wired-sensor diagnostic.
     "state_gated_drivetrain_executed", "gated_sensor_fields",
+    "procedure_parameterized",
 ]
 
 
@@ -865,5 +867,6 @@ def code_evidence_row(ce: CodeEvidence, program, run_id: str, config_version: st
         *calibration_audit(program, geometry_mm, tolerance_pct),
         *smc_lower_columns(program, geometry_mm, tolerance_pct, palette, spec_rule),
         ce.state_gated_drivetrain_executed, ";".join(ce.gated_sensor_fields),
+        ce.procedure_metrics.get("parameterized_calls", 0),
     ]
     return dict(zip(CODE_EVIDENCE_HEADER, values))

@@ -36,7 +36,7 @@ field_geometry:
   shape: hexagon
   verified: true
   verification_method: "GPS probing with down_eye RED detection"
-  playable_radius_mm: 1763   # inner hex apothem (flat side to center) from image analysis [M]; circular fallback — superseded by visualization_geometry.island.inner_hex_vertices_mm for boundary checking
+  playable_radius_mm: 1763   # inner hex apothem (flat side to center) from image analysis [M]; circular fallback — superseded by field_boundary.polygon_mm for boundary checking
   heading_fix_notice: >
     VEX heading 0° = negative X confirmed 2026-04-07. Simulator spawn_heading
     conversion corrected from (90 - card_heading) to (180 - card_heading).
@@ -277,20 +277,6 @@ objects:
           attach_gap_mm: 40          # bracketed [31, 52): P3 attach at 31 / P7 fail at 52
       marginal_band_mm: 15           # |clearance| <= band -> attachment_boundary_marginal
                                      # (drift-scale honesty; WREN-C054 sits at -6.8)
-    plow_engagement:
-      anchor_position: [163, 1169]
-      magnet_attraction_radius: 190
-      notes: >
-        Attachment is estimated uniformly within the 190mm attraction radius
-        (the prior goal_strategy_detector work's empirically-verified
-        magnet_attraction_radius_mm, reconfirmed live 2026-08-19: WREN-C031
-        attached passing at ~171mm centre distance). Reviewer ruling
-        2026-08-19: no zone bands are modelled. History (FINDINGS.md): the
-        WREN-C007-variant "stuck zone" did not replicate (P5 attached) and the
-        P1/P2/P7 static below-anchor probes (no attach at 52-103mm
-        magnet-to-anchor) did not predict pass-by dynamics — C031 attached
-        below/at anchor level in motion. Simulations are estimations;
-        attachment is estimated within the tested radius.
     approach_path_caveat: >
       Debris extends toward the plow along leftward approach paths (y=825–1348
       range, confirmed by bumper probing at x≈-483). Debris zone dwell time is
@@ -310,8 +296,9 @@ objects:
       Distribution changes during play as pieces are knocked around.
       Debris zone description reflects approximate initial placement only.
       x/y is the centroid of the outer castle hexagon (image-measured center -478.2, -72.6).
-      Tolerance 1136mm = outer hex circumradius; pg_sensing_optical_near_object returns True
-      when robot is within the outer castle wall extent.
+      Tolerance 1136mm = outer hex circumradius ("within the debris field"). Sensors
+      never see this blob: pg_sensing_optical_near_object and the distance sensor
+      target the individual pieces below.
     disappears_off_island: true
     # Individual castle pieces — sensing needs point targets, not the r=1136
     # blob. Positions measured 2026-08-19 from data/screenshot_50mm/ (blob
@@ -570,12 +557,12 @@ sensors:
       description: >
         The island field has a visible red/orange ring border near the outer perimeter.
         down_eye.detect(RED) returns True when the robot's downward eye sensor passes
-        over this ring. The ring is inset slightly from the field boundary (field_radius=1556mm)
-        and acts as an early-warning boundary signal before the robot exits the field.
+        over this ring. The ring is the band between field_boundary.red_detection_inner_polygon_mm
+        and field_boundary.polygon_mm, an early warning before the robot leaves the island.
       trigger_zone: >
-        Approximately 1300–1500mm from field center. A robot traveling from spawn (1014, 50)
-        toward the left wall will cross the red ring before reaching the debris zone left
-        edge (-1300mm) and well before the field boundary (-1711mm).
+        The inner ring edge sits 1614–1634mm from centre on the east and west flats.
+        A robot driving west from spawn (1014, 49) meets the debris zone's left edge
+        (-1600mm) just before the ring (-1614mm) and the island edge (-1703mm).
       strategic_use: >
         Sensor-reactive sweep strategies use the red ring as a reactive turn trigger:
           forever: if down_eye.detect(RED) → stop → turn N degrees → drive forward
@@ -584,11 +571,6 @@ sensors:
           ~180°  → back-and-forth passes (serpentine)
           ~90°   → right-angle grid pattern
           ~45°   → diagonal/spiral coverage
-      simulation_limitation: >
-        The simulator conservatively executes ALL if-branches regardless of sensor state.
-        A sensor-reactive forever loop is treated as 20 unrolled iterations of the branch body,
-        not as conditional execution. This means a correctly-structured sensor sweep produces
-        the same simulation path evidence as a non-conditional loop.
   front_eye:
     type: EyeSensor
     notes: "Available but did not reliably detect red border in probing."
