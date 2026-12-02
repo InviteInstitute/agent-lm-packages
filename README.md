@@ -57,6 +57,164 @@ and extracts the workspace XML internally.
 Use **compact** when you build an LLM prompt, to spend tokens on structure and not on prose. Use
 **readable** when you show the code to a person.
 
+## What the outputs look like
+
+Every snippet below is real output from the current code. The workspace is a `when started` stack
+that drives a square, plus one loose `drive reverse` block that is not attached to anything.
+
+### Compact prompt (for an LLM)
+
+```python
+generate_compact_prompt(workspace_xml)
+```
+
+```text
+[Active]
+ events_when_started
+  control_repeat (TIMES=4)
+   drivetrain_drive_for (DIRECTION=fwd,UNITS=mm,DISTANCE=300)
+   drivetrain_turn_for (TURNDIRECTION=right,ANGLE=90)
+[Orphaned]
+ drivetrain_drive_for (DIRECTION=rev,UNITS=mm,DISTANCE=100)
+```
+
+### Readable pseudo-code (for a person)
+
+```python
+generate_readable_text(workspace_xml)
+```
+
+```text
+when started
+repeat times 4
+  drive for forward, mm, distance 300
+  turn for right, angle 90
+
+not connected (won't run):
+  drive for reverse, mm, distance 100
+```
+
+### Edit distance per run
+
+The first run has nothing to compare with, so its distance is `None`. Changes to orphan blocks do
+not count, because they never run.
+
+```python
+compute_run_edit_distances(events)
+```
+
+```python
+{"runs": [
+    {"index": 0, "edit_distance": None, "ts": 0,   "playground": "RoverRescue"},
+    {"index": 1, "edit_distance": 1,    "ts": 60,  "playground": "RoverRescue"},
+    {"index": 2, "edit_distance": 1,    "ts": 120, "playground": "RoverRescue"},
+]}
+```
+
+### Triggers
+
+Each fire is a `(trigger_type, run_index, detail)` tuple. Here the student ran the same code seven
+times in a row.
+
+```python
+detect_run_triggers_by_playground(runs)
+```
+
+```python
+[("wheel_spin", 6, {"label": "Wheel-spinning", "value": "6 identical reruns"})]
+```
+
+The `inactive` trigger has its own call and returns the same tuple shape.
+
+```python
+detect_inactive_trigger(last_event_at, now=now, last_inactive_fire=None)
+# ("inactive", -1, {"label": "Inactive", "value": "idle 10m"})
+```
+
+### Episodes and pauses
+
+```python
+episodes, pauses = segment_session(events)
+```
+
+```python
+episodes[0]
+# {"episode_type": "RUN", "boundary": "soft", "start_idx": 0, "end_idx": 1,
+#  "start_ts": 0, "end_ts": 0, "event_count": 1, "soft_indices": []}
+
+pauses
+# [{"after_idx": 2, "duration": 580, "episode_type": "INACTIVE_PAUSE", "boundary": "hard"}]
+```
+
+### Goal evidence
+
+One entry per run, in the same index order as `compute_run_edit_distances`, so a host can join the
+two lists by `index`. This run drives forward 600 mm in Castle Crashers, and the host passed in
+`weight_cleared=700` from the playground.
+
+```python
+goal_profiles_from_events(events, session_id="student/session",
+                          outcomes_by_run_index={0: {"playground_data": {"weight_cleared": 700}}})
+```
+
+```python
+{"runs": [{
+    "index": 0, "ts": 1690000000.0, "playground": "CastleCrasherPlus",
+    "status": "profiled",   # or "invalid_input", "unsupported_playground", "engine_error"
+    "reason": None,
+    "program_id": '["student/session",0]',
+    "profile": {
+        "outcome_available": True,
+        "orphan_block_count": 0,
+        "goals": [...],              # one entry per goal, shown below
+        ...
+    },
+    "timeline": None, "battery": None, "rubric": None, "rollup": None,   # opt-in extras
+    ...
+ }],
+ "diagnostics": []}
+```
+
+Each goal lists `intent` (what the code tries to do) and `attainment` (what happened). Every
+indicator says which channel it came from, its value, the rung that value lands on, and whether it
+abstained. Here are the indicators of that run, one per line.
+
+```text
+goal                   kind        indicator                  channel     value   rung
+playground_engagement  attainment  robot_moved                simulation  600.0   moved
+engage_plow            intent      magnet_activation_intent   code        None    absent
+engage_plow            intent      plow_approach_intent       simulation  1147.8  never_close
+engage_plow            attainment  plow_proximity_execution   simulation  None    not_armed
+clear_debris_zone      intent      debris_zone_coverage       simulation  0.005   negligible
+clear_debris_zone      attainment  weight_cleared             outcome     700.0   initial_goal
+remain_on_island       attainment  on_island_observed         outcome     None    (abstained: gps_unavailable)
+remain_on_island       attainment  on_island_sim              simulation  on_island  on_island
+```
+
+One indicator in full looks like this.
+
+```python
+{"name": "weight_cleared", "channel": "outcome", "value": 700.0, "rung": "initial_goal",
+ "rung_edges": [0.001, 701.0, 2501.0, 4000.0],
+ "rung_labels": ["none", "initial_goal", "med_goal", "high_goal", "advanced_goal"],
+ "direction": "higher_is_better", "absent_label": None,
+ "abstained": False, "abstain_reason": None, "flags": []}
+```
+
+### Live goal evidence, one event at a time
+
+`python examples/realtime.py` pushes events into `GoalProfileStream`. A `playgroundData` event that
+arrives after a run gets attached to that run, which re-scores it.
+
+```text
+  run 0: profiled     moved=moved      weight_cleared=abstain:outcome_field_absent [no-outcome]
+  run 1: profiled     moved=moved      weight_cleared=abstain:outcome_field_absent [no-outcome]
+  .... playgroundData (no run profiled)
+       -> associating outcome with run 1 (arrived after the run):
+  run 1: profiled     moved=moved      weight_cleared=initial_goal     [outcome]
+  run 2: profiled     moved=moved      weight_cleared=abstain:outcome_field_absent [no-outcome]
+```
+
 ## Data contract (what you feed in)
 
 The integration APIs read the same parsed VEX log event, a dict with three keys:
