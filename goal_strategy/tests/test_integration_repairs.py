@@ -119,10 +119,7 @@ def test_armed_pass_through_target_matches_timeline(toy):
 def test_zero_velocity_preserves_existing_behavior_with_uncertainty():
     xml = workspace(started('A', '<block type="pg_drivetrain_set_drive_velocity"><field name="VELOCITY">0</field><next>'+drive_for(200)+'</next></block>'))
     p = profile(xml, 'zero-velocity')
-    # engine port-forward 2026-09-17: `zero_velocity_assumed` is a sim
-    # execution flag (not a per-goal-indicator flag) in the current engine;
-    # the fallback-to-default behavior is still surfaced via simulated_fallback.
-    assert 'simulated_fallback' in flags(p)
+    assert 'zero_velocity_assumed' in flags(p)
     assert coop(xml).net_displacement_from_spawn == pytest.approx(200)
 
 

@@ -28,6 +28,7 @@ Every cut/threshold lives in _rollup.yaml (YAML-only discipline).
 from __future__ import annotations
 
 import json
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -92,8 +93,10 @@ def _flat_score(report, check_name: str):
     if not vals:
         subtag = ""
         if reasons:
-            top = max(set(reasons), key=reasons.count)
-            subtag = top if reasons.count(top) * 2 >= len(reasons) else "mixed"
+            # a tie has no dominant reason: "mixed", never the hash-order pick
+            (top, n), *rest = Counter(reasons).most_common()
+            tied = bool(rest) and rest[0][1] == n
+            subtag = top if n * 2 >= len(reasons) and not tied else "mixed"
         return None, 0, len(reasons), subtag
     return sum(vals) / len(vals), len(vals), len(reasons), ""
 

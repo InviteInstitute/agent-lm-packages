@@ -382,8 +382,10 @@ def _value_clusters(vals: "list[float]", merge_pct: float) -> int:
     read — 1497 and 1500 are one value, 200 and 800 are two)."""
     n, anchor = 0, None
     for v in sorted(set(vals)):
-        if anchor is None or (anchor > 0
-                              and (v - anchor) / anchor * 100 > merge_pct):
+        # an anchor of 0 is a cluster of its own: every larger value is
+        # infinitely far from it in relative terms
+        if anchor is None or anchor == 0 \
+                or (v - anchor) / anchor * 100 > merge_pct:
             n, anchor = n + 1, v
     return n
 
@@ -768,7 +770,8 @@ def code_evidence(program, sim) -> CodeEvidence:
         chain = []
         cur = node
         while cur is not None:
-            chain.append(cur.block_type)
+            if cur.block_id not in _dead:      # OI-33: post-forever code never runs
+                chain.append(cur.block_type)
             for child in cur.children:
                 _chains_from(child)
             cur = cur.next

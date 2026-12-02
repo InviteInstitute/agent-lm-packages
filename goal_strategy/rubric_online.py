@@ -72,6 +72,25 @@ def _battery_rows(program, report, program_id, config_version,
     return [_as_csv_text(r) for r in rows], stays
 
 
+def _rubric_route(program, prod, report, workspace_xml, program_id,
+                  playground, configs_dir):
+    """The router card's rubric lane, as battery_sweep takes it offline: a
+    program the goal battery turns away whose only sensing is the down eye,
+    and whose production run never alternated a sensing arm, runs the card's
+    families with rubric_channel=True. Anything else keeps the report."""
+    from .config import load_testcase_card
+    from .testcases import downeye_only_sensing, run_battery
+    gate = load_testcase_card(playground, "_router", configs_dir).get("rubric_gate") or {}
+    if not (gate.get("enabled") and workspace_xml
+            and prod.get("max_arm_alternations") == "0"
+            and downeye_only_sensing(program)):
+        return report
+    return run_battery(workspace_xml, program_id, playground=playground,
+                       configs_dir=configs_dir, collect_sims=True,
+                       families=set(gate.get("families") or []),
+                       rubric_channel=True)
+
+
 def rubric_dimensions(program, sim, program_id, config_version,
                       playground="castle_crashers", configs_dir=None,
                       *, report=None, workspace_xml=None):
@@ -79,7 +98,8 @@ def rubric_dimensions(program, sim, program_id, config_version,
     there is no parsed program or no simulation to score (a rejected program
     executes nothing; rung_sweep skips the same runs). Pass `report` (a
     collect_sims battery report) to share the single battery run with the
-    other online channels; otherwise a `workspace_xml` runs one here."""
+    other online channels; otherwise a `workspace_xml` runs one here. Pass
+    `workspace_xml` either way: the rubric-only lane runs its own battery."""
     if program is None or sim is None:
         return None
     if report is None:
@@ -89,6 +109,9 @@ def rubric_dimensions(program, sim, program_id, config_version,
                              collect_sims=True)
     prod, ceilings = _code_row(program, sim, config_version, playground,
                                configs_dir)
+    if not report.eligible:
+        report = _rubric_route(program, prod, report, workspace_xml, program_id,
+                               playground, configs_dir)
     batt_rows, stays = _battery_rows(program, report, program_id,
                                      config_version, playground, configs_dir)
     claims = load_claims(playground, configs_dir)

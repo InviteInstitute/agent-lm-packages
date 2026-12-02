@@ -1154,7 +1154,9 @@ def simulate_path(
     # (called ones parse into procedure_stacks, uncalled ones are orphans;
     # the prototype shadow carries proccode); register bodies so calls
     # execute them inline. First definition of a name wins.
-    for root in program.top_level_stacks:
+    # procedure_stacks holds only live definitions: a disabled `define` (or
+    # an uncalled one) is an orphan in VEX and never runs.
+    for root in program.procedure_stacks:
         if root.block_type == "procedures_definition" and root.children:
             name = ((root.children[0].mutation or {}).get("proccode")
                     if root.children[0].mutation else None)
@@ -1580,8 +1582,11 @@ class _Simulator:
         self.exits_boundary = False
 
         # Loop capping
-        self.loop_was_capped = False
-        self.loop_cap_steps: list[int] = []      # stage 0b: per-span fidelity
+        # One [step, live] record per loop that reached a cap. A loop that
+        # exits on its own (condition met, break) marks ITS record dead, so
+        # a later loop never clears an earlier loop's cap, and interleaved
+        # cooperative threads never touch each other's records.
+        self._loop_caps: list[list] = []         # stage 0b: per-span fidelity
         self.unknown_reporter_blocks: list[str] = []   # stage 0b: recorded, not raised
         self.unmodeled_constructs: list[str] = []      # OI-31: flag provenance
 
@@ -2252,12 +2257,12 @@ class _Simulator:
             # 123456789.  Unclamped, `inf` persists in simulator state and
             # `inf * 0` (a zero-length wait) yields NaN, which silently poisons
             # every downstream metric rather than producing a large number.
-            pct = _clamp_percent(self._get_numeric(block, "VELOCITY") or 50.0)
+            pct = _clamp_percent(self._velocity_pct(block))
             self.drive_velocity_mm_per_s = pct * 9.88  # calibrated 2026-08-19 (OI-16)
             return
 
         if bt == "pg_drivetrain_set_turn_velocity":
-            pct = _clamp_percent(self._get_numeric(block, "VELOCITY") or 50.0)
+            pct = _clamp_percent(self._velocity_pct(block))
             self.turn_velocity_deg_per_s = pct * 4.16  # calibrated 2026-08-19 (OI-16)
             return
 
@@ -2623,9 +2628,7 @@ class _Simulator:
 
         # ---- Loops ----
         if "forever" in bt:
-            if not self.budget_mode:      # OI-28: budget governs, not the cap
-                self.loop_was_capped = True
-                self.loop_cap_steps.append(self.step)   # stage 0b: per-span fidelity
+            cap = self._open_loop_cap()
             broke = False
             for _ in range(self.forever_unroll):
                 _t0 = self.sim_time_s
@@ -2634,7 +2637,7 @@ class _Simulator:
                     for child in block.children:
                         yield from self.execute_stack(child)
                 except _BreakSignal:
-                    self.loop_was_capped = False
+                    self._close_loop_cap(cap)
                     broke = True
                     break
                 # OI-28: the back-edge yields a TIME PARK for the tick
@@ -2658,9 +2661,7 @@ class _Simulator:
                 # forever in VEX VR (it does not hang). Same capped-forever
                 # treatment, including the nesting signal.
                 self._flag("nonfinite_numeric_clamped")
-                if not self.budget_mode:   # OI-28: budget governs, not the cap
-                    self.loop_was_capped = True
-                    self.loop_cap_steps.append(self.step)
+                cap = self._open_loop_cap()
                 broke = False
                 for _ in range(self.forever_unroll):
                     _t0 = self.sim_time_s
@@ -2669,7 +2670,7 @@ class _Simulator:
                         for child in block.children:
                             yield from self.execute_stack(child)
                     except _BreakSignal:
-                        self.loop_was_capped = False
+                        self._close_loop_cap(cap)
                         broke = True
                         break
                     # OI-28: the back-edge yields a TIME PARK for the tick
@@ -2684,9 +2685,7 @@ class _Simulator:
                 return
             raw_n = max(0, int(raw))   # repeat 0 (or an empty slot) runs nothing
             n = min(raw_n, self.max_unroll)
-            if raw_n > self.max_unroll:
-                self.loop_was_capped = True
-                self.loop_cap_steps.append(self.step)   # stage 0b: per-span fidelity
+            cap = self._open_loop_cap() if raw_n > self.max_unroll else None
             for _ in range(n):
                 _t0 = self.sim_time_s
                 self._loop_iteration(block)
@@ -2694,6 +2693,7 @@ class _Simulator:
                     for child in block.children:
                         yield from self.execute_stack(child)
                 except _BreakSignal:
+                    self._close_loop_cap(cap)
                     break
                 # OI-28: the back-edge yields a TIME PARK for the tick
                 # remainder (None = bare yield when the clock is off), so
@@ -2705,26 +2705,14 @@ class _Simulator:
             return
 
         if "repeat_until" in bt:
-            # OI-28 (2026-08-28): the cap marking is OPTIMISTIC — set at
-            # entry, cleared if the condition is met. The cap STEP was
-            # never un-recorded on that exit, so a loop that finished
-            # normally still looked curtailed; under the clock these
-            # loops are entered thousands of times and the stray entries
-            # dominated the fidelity taxonomy's `capped` lane. Record the
-            # index so a normal exit can pop exactly this loop's entry
-            # (nested loops' entries are appended later and survive), and
-            # record nothing at all when a wall-clock budget governs.
-            self.loop_was_capped = True
-            _cap_idx = None
-            if not self.budget_mode:
-                _cap_idx = len(self.loop_cap_steps)
-                self.loop_cap_steps.append(self.step)   # stage 0b: per-span fidelity
+            # OI-28 (2026-08-28): the cap marking is OPTIMISTIC — opened at
+            # entry, closed when the condition is met or a break exits, so
+            # a loop that finished normally does not look curtailed.
+            cap = self._open_loop_cap()
             for _ in range(self.forever_unroll):
                 cond = bool(self._eval_expression(block.values[0])) if block.values else False
                 if cond:
-                    self.loop_was_capped = False
-                    if _cap_idx is not None:
-                        self.loop_cap_steps.pop(_cap_idx)
+                    self._close_loop_cap(cap)
                     break
                 _t0 = self.sim_time_s
                 self._loop_iteration(block)
@@ -2732,7 +2720,7 @@ class _Simulator:
                     for child in block.children:
                         yield from self.execute_stack(child)
                 except _BreakSignal:
-                    self.loop_was_capped = False
+                    self._close_loop_cap(cap)
                     break
                 # OI-28: the back-edge yields a TIME PARK for the tick
                 # remainder (None = bare yield when the clock is off), so
@@ -2744,26 +2732,15 @@ class _Simulator:
             return
 
         if "while" in bt:
-            # OI-28 (2026-08-28): the cap marking is OPTIMISTIC — set at
-            # entry, cleared if the condition is met. The cap STEP was
-            # never un-recorded on that exit, so a loop that finished
-            # normally still looked curtailed; under the clock these
-            # loops are entered thousands of times and the stray entries
-            # dominated the fidelity taxonomy's `capped` lane. Record the
-            # index so a normal exit can pop exactly this loop's entry
-            # (nested loops' entries are appended later and survive), and
-            # record nothing at all when a wall-clock budget governs.
-            self.loop_was_capped = True
-            _cap_idx = None
-            if not self.budget_mode:
-                _cap_idx = len(self.loop_cap_steps)
-                self.loop_cap_steps.append(self.step)   # stage 0b: per-span fidelity
+            # OI-28 (2026-08-28): the cap marking is OPTIMISTIC — opened at
+            # entry, closed when the condition is met or a break exits, so
+            # a loop that finished normally does not look curtailed.
+            cap = self._open_loop_cap()
             for _ in range(self.forever_unroll):
-                cond = bool(self._eval_expression(block.values[0])) if block.values else True
+                # an empty condition is false (VEX semantics): the body never runs
+                cond = bool(self._eval_expression(block.values[0])) if block.values else False
                 if not cond:
-                    self.loop_was_capped = False
-                    if _cap_idx is not None:
-                        self.loop_cap_steps.pop(_cap_idx)
+                    self._close_loop_cap(cap)
                     break
                 _t0 = self.sim_time_s
                 self._loop_iteration(block)
@@ -2771,7 +2748,7 @@ class _Simulator:
                     for child in block.children:
                         yield from self.execute_stack(child)
                 except _BreakSignal:
-                    self.loop_was_capped = False
+                    self._close_loop_cap(cap)
                     break
                 # OI-28: the back-edge yields a TIME PARK for the tick
                 # remainder (None = bare yield when the clock is off), so
@@ -2863,6 +2840,21 @@ class _Simulator:
     # Values beyond this (e.g. 9e+67 from student typos) would cause the
     # coverage sampler to loop for an astronomically long time.
     _MAX_MOVE_MM = 33_000.0
+
+    def _open_loop_cap(self) -> list | None:
+        """Mark this loop as cut by the unroll cap, until it closes. None in
+        budget mode (OI-28): the wall-clock budget governs there, not the cap."""
+        if self.budget_mode:
+            return None
+        rec = [self.step, True]
+        self._loop_caps.append(rec)
+        return rec
+
+    @staticmethod
+    def _close_loop_cap(rec: list | None) -> None:
+        """The loop exited on its own, so the cap did not cut it."""
+        if rec is not None:
+            rec[1] = False
 
     def _clear_pending_motion(self) -> None:
         """Discard any pending continuous drive/turn (overridden by the next drivetrain command)."""
@@ -3298,6 +3290,15 @@ class _Simulator:
             return 0.0
         return math.copysign(1e9, v)
 
+    def _velocity_pct(self, block: BlockNode) -> float:
+        """A set-velocity percentage. 0 keeps the 50% default, which VEX
+        does not do (the robot would not move), so it is flagged."""
+        pct = self._get_numeric(block, "VELOCITY")
+        if pct == 0:
+            self._flag("zero_velocity_assumed")
+            return 50.0
+        return pct
+
     def _get_numeric(self, block: BlockNode, field_name: str) -> float:
         return self._sanitize_numeric(self._get_numeric_raw(block, field_name))
 
@@ -3612,15 +3613,16 @@ class _Simulator:
             # become true.  Both operands are evaluated eagerly (no
             # short-circuit), preserving prior behaviour: sensor evaluation
             # order feeds sensor_first_eval.
-            a = bool(self._slot_value(block, "OPERAND1", 0, True))
-            b = bool(self._slot_value(block, "OPERAND2", 1, True))
+            # an empty operand is false (VEX semantics), as in `if`
+            a = bool(self._slot_value(block, "OPERAND1", 0, False))
+            b = bool(self._slot_value(block, "OPERAND2", 1, False))
             op = (block.get_field("CHECK") or block.get_field("OPERATOR") or "and").strip().lower()
             if op not in ("and", "or"):
                 self._unmodeled(f"pg_operator_and_or.CHECK={op}")
             return (a and b) if op == "and" else (a or b)
 
         if bt == "pg_operator_not":
-            val = self._eval_expression(block.values[0]) if block.values else True
+            val = self._eval_expression(block.values[0]) if block.values else False
             return not bool(val)
 
         # ---- String operators ----
@@ -3953,8 +3955,8 @@ class _Simulator:
             magnet_fires_at_step=self.magnet_fires_at_step,
             net_displacement_from_spawn=net_disp,
             exits_field_boundary=self.exits_boundary,
-            loop_was_capped=self.loop_was_capped,
-            loop_cap_steps=list(self.loop_cap_steps),
+            loop_was_capped=any(live for _, live in self._loop_caps),
+            loop_cap_steps=[s for s, live in self._loop_caps if live],
             unknown_reporter_blocks=list(self.unknown_reporter_blocks),
             unmodeled_constructs=list(self.unmodeled_constructs),
             world_event_log=list(self.world_event_log),

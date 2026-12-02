@@ -7,8 +7,12 @@ from pathlib import Path
 
 import pytest
 
+from goal_strategy.paths import data_path
+
+pytestmark = pytest.mark.corpus   # needs the generated run-dataset CSVs
+
 _ROOT = Path(__file__).resolve().parent.parent
-DATA = _ROOT / "data" / "ccp_run_dataset"
+DATA = data_path("ccp_run_dataset")
 
 
 @pytest.fixture(scope="module")

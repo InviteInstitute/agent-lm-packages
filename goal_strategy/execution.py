@@ -116,10 +116,13 @@ def prepare_execution(workspace_xml, program_id, playground_params=None,
     if full_sim is not None and sched == "cooperative" and sum(
             h.block_type == "pg_events_when_started" for h in program.event_handler_stacks) > 1:
         # Distinct uncertainty worlds, never duplicate the nominal execution.
+        # Same clock and budget as the nominal run, so only the world differs.
         floor = simulate_path(program, cfg.context, conditional_hats=sim_mode,
-                              scheduler=sched, movable_predicates="floor")
+                              scheduler=sched, movable_predicates="floor",
+                              **_clock)
         ceiling = simulate_path(program, cfg.context, conditional_hats=sim_mode,
-                                scheduler=sched, movable_predicates="ceiling")
+                                scheduler=sched, movable_predicates="ceiling",
+                              **_clock)
         if floor.exits_field_boundary != ceiling.exits_field_boundary:
             full_sim.execution_flags = sorted(set(full_sim.execution_flags + ["debris_bracket_divergent"]))
 

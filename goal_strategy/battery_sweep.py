@@ -205,7 +205,8 @@ def sweep(out_path: str, playground: str = "castle_crashers",
                     except Exception:
                         prog0 = None
                     ambiguous = prod_alt.get(r.run_id, 0) == 0
-                    if prog0 is not None and ambiguous                             and downeye_only_sensing(prog0):
+                    if prog0 is not None and ambiguous \
+                            and downeye_only_sensing(prog0):
                         routed = True
                 if routed:
                     # RUBRIC-ONLY channel: boundary family, primary budget,
