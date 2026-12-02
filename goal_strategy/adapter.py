@@ -240,7 +240,7 @@ def _compute_result(xml, program_id, playground, params, diagnostics,
         from .rubric_online import rubric_dimensions, rubric_to_dict
         result['rubric'] = channel('rubric', lambda: rubric_to_dict(rubric_dimensions(
             execution.program, execution.context.full_sim, program_id,
-            prof.config_version, canonical, report=report)))
+            prof.config_version, canonical, report=report, workspace_xml=xml)))
     if include_rollup:
         # Purpose-1 rolled-up goal claims (the agent-facing meta view): banded
         # from the shared battery report, enriched from the computed profile.

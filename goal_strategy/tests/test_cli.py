@@ -1,4 +1,4 @@
-"""CLI smoke test: the review CSV covers all 119 programs, values and rungs flat."""
+"""CLI smoke test: the review CSV covers the filtered testing set, values and rungs flat."""
 import pytest
 import pandas as pd
 

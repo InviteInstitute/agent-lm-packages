@@ -24,7 +24,7 @@ from goal_strategy import GoalProfileStream, goal_profiles_from_events
 def workspace(drive_mm, with_magnet=False):
     """A tiny Castle Crashers program: drive forward, optionally lower the plow."""
     magnet = ('<next><block type="pg_magnet_set_magnet_state" id="m">'
-              '<field name="STATE">boost</field></block></next>') if with_magnet else ''
+              '<field name="ACTION">boost</field></block></next>') if with_magnet else ''
     return (
         '<xml>'
         '<block type="pg_events_when_started" id="hat"><next>'

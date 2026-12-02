@@ -76,17 +76,16 @@ def sweep(out_path: str, playground: str = "castle_crashers") -> dict:
     _spec_rule = _claims.get("smc_specificity") or {}
     _op = _P(out_path)
     ce_path = _op.with_name("stage2_code_evidence.csv")
-    ce_fh = open(ce_path, "w", newline="")
-    ce_w = csv.writer(ce_fh)
-    ce_w.writerow(CODE_EVIDENCE_HEADER)
     n = 0
-    with open(out_path, "w", newline="") as fh:
+    with open(out_path, "w", newline="") as fh, open(ce_path, "w", newline="") as ce_fh:
+        ce_w = csv.writer(ce_fh)
+        ce_w.writerow(CODE_EVIDENCE_HEADER)
         w = csv.writer(fh)
         w.writerow(header)
         for r in runs:
             p = r.playground_params or {}
             _b, _imp = budget_for(r, sess_med, glob_med)
-            prof = _profile(r.workspace_xml or "", r.run_id, p,
+            prof = _profile(r.workspace_xml or "", r.run_id, p, playground,
                             run_duration_s=_b, duration_imputed=_imp)
             row = {
                 "run_id": r.run_id, "cohort": r.cohort, "school": r.school,
@@ -118,7 +117,6 @@ def sweep(out_path: str, playground: str = "castle_crashers") -> dict:
             if n % 500 == 0:
                 print(f"  {n}/{len(runs)}")
                 ce_fh.flush()
-    ce_fh.close()
     return {"runs": n, "validation_307": len(validation)}
 
 

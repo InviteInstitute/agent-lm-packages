@@ -100,30 +100,12 @@ def edge_encounter_episodes(path, edges, polygon, band_mm: float,
     from goal_strategy.detector.simulation.simulate_path import (
         _point_in_convex_polygon,
     )
-    # SEGMENT-DENSIFIED walk (2026-09-01, the t6b probe): path points are
-    # block ENDPOINTS, so a band crossed mid-drive_for — including the
-    # assured-detection start pose, whose first block is the retreat
-    # itself — never appears as a point. Interpolate each segment at
-    # <= 25mm so nothing crossed mid-block is missed. `origin` (when
-    # given) seeds the walk with the pre-first-block pose.
-    def _samples():
-        pts = []
-        if origin is not None:
-            pts.append((origin[0], origin[1], int(path[0].step) if path else 0))
-        for p in path:
-            pts.append((p.x, p.y, int(p.step)))
-        for (x0, y0, s0), (x1, y1, s1) in zip(pts, pts[1:]):
-            seg = math.hypot(x1 - x0, y1 - y0)
-            n = max(1, int(seg // 25))
-            for i in range(n):
-                t = i / n
-                yield (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, s0)
-        if pts:
-            yield pts[-1]
+    # SEGMENT-DENSIFIED walk (2026-09-01, the t6b probe): a band crossed
+    # mid-drive_for never appears as a path point (see _dense_samples).
     episodes = []
     in_episode, retreated = False, True
     entry_step, max_over = None, 0.0
-    for sx, sy, sstep in _samples():
+    for sx, sy, sstep in _dense_samples(path, origin):
         d = _d_edge(sx, sy, edges)
         inside = (_point_in_convex_polygon(sx, sy, polygon)
                   if polygon else True)

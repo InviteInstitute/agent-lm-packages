@@ -49,12 +49,6 @@ from collections import defaultdict
 from .ccp_runs import load_ccp_runs
 
 
-def _trajectory_distance(sim, gx, gy):
-    from .indicators import _polyline_min_distance
-    pts = [(sim.origin_x, sim.origin_y)] + [(p.x, p.y) for p in sim.path]
-    return _polyline_min_distance(pts, float(gx), float(gy))
-
-
 def sweep(out_csv: str, scheduler: str | None = None, playground="castle_crashers", configs_dir=None) -> dict:
     from .config import load_configs
     from .profile import _profile
@@ -62,7 +56,12 @@ def sweep(out_csv: str, scheduler: str | None = None, playground="castle_crasher
     load_configs(playground, configs_dir)   # fail fast on a broken card
     from .execution import prepare_execution
     from .serialize import PIPELINE_VERSION
+    from .ccp_runs import budget_for, duration_budgets
     all_runs = load_ccp_runs()
+    # The run's observed duration is its wall-clock budget (session median
+    # where missing, flagged duration_imputed), the same execution model
+    # rung_sweep profiles with.
+    session_median, global_median = duration_budgets(all_runs)
     runs = [r for r in all_runs if r.playground_params]
     last_tel = {}
     for r in runs:                       # runs are session-ordered by run_seq
@@ -81,8 +80,10 @@ def sweep(out_csv: str, scheduler: str | None = None, playground="castle_crasher
                     "flags", "playground", "config_version", "pipeline_version"])
         for i, r in enumerate(runs):
             p = r.playground_params
+            budget, imputed = budget_for(r, session_median, global_median)
             execution = prepare_execution(r.workspace_xml, r.run_id, p, playground,
-                                          configs_dir=configs_dir, scheduler=scheduler)
+                                          configs_dir=configs_dir, scheduler=scheduler,
+                                          run_duration_s=budget, duration_imputed=imputed)
             prof = _profile(r.workspace_xml, r.run_id, p, playground, _execution=execution)
             flags = sorted({f for g in prof.goals for ind in g.intent + g.attainment for f in ind.flags})
             traj = prof.gps_to_trajectory_mm

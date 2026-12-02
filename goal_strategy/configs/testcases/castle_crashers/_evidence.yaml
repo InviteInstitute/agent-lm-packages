@@ -287,29 +287,3 @@ variables:
     primary: []
     supporting:
     - task_state_regulation
-  cross_variant_outcome_profile:
-    extractor: battery_evidence.family_evidence
-    scope: per_family
-    role: validation
-    families:
-    - t2_boundary
-    - t4_debris_configuration
-    - t5_heading_perturbation
-    - t7_managed_clearing
-    primary: []
-    supporting:
-    - spatial_motion
-    - recovery
-    - representation
-  shared_structure_across_variants:
-    extractor: battery_evidence.family_evidence
-    scope: per_family
-    role: validation
-    families:
-    - t2_boundary
-    - t4_debris_configuration
-    - t6_reengagement
-    - t7_managed_clearing
-    primary: []
-    supporting:
-    - representation

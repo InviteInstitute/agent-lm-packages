@@ -311,7 +311,8 @@ def statically_dead_ids(program) -> set:
                     dead.add(x.block_id)
             for ch in cur.children:
                 _sweep(ch, dead_mode)
-            if cur.block_type == "pg_control_forever" and not dead_mode:
+            if cur.block_type == "pg_control_forever" and not dead_mode \
+                    and not _breaks_out(cur):
                 _sweep(cur.next, True)
                 return
             cur = cur.next
@@ -319,6 +320,22 @@ def statically_dead_ids(program) -> set:
     for root in program.live_stacks:
         _sweep(root, False)
     return dead
+
+
+def _breaks_out(loop) -> bool:
+    """True when a break in the loop's body, outside any inner loop, exits it
+    (the simulator then runs the code after the loop)."""
+    pending = list(loop.children)
+    while pending:
+        node = pending.pop()
+        if node is None:
+            continue
+        if node.block_type == "pg_control_break":
+            return True
+        pending.append(node.next)
+        if node.block_type not in _LOOP_TYPES:
+            pending.extend(node.children)   # an inner loop catches its own breaks
+    return False
 
 
 def fixed_motion_vocabulary(program, dead: set | None = None) -> dict:
@@ -365,8 +382,10 @@ def _value_clusters(vals: "list[float]", merge_pct: float) -> int:
     read — 1497 and 1500 are one value, 200 and 800 are two)."""
     n, anchor = 0, None
     for v in sorted(set(vals)):
-        if anchor is None or (anchor > 0
-                              and (v - anchor) / anchor * 100 > merge_pct):
+        # an anchor of 0 is a cluster of its own: every larger value is
+        # infinitely far from it in relative terms
+        if anchor is None or anchor == 0 \
+                or (v - anchor) / anchor * 100 > merge_pct:
             n, anchor = n + 1, v
     return n
 
@@ -717,7 +736,8 @@ def code_evidence(program, sim) -> CodeEvidence:
         if b.block_type == "procedures_call":
             code = mut.get("proccode", "?")
             proc_calls[code] = proc_calls.get(code, 0) + 1
-            if (mut.get("argumentnames") or "[]") not in ("", "[]"):
+            # VEX writes argument ids on the call; names live on the prototype.
+            if (mut.get("argumentids") or "[]").strip() not in ("", "[]"):
                 parameterized += 1
     procedure_metrics = {
         "calls": sum(proc_calls.values()),
@@ -751,7 +771,8 @@ def code_evidence(program, sim) -> CodeEvidence:
         chain = []
         cur = node
         while cur is not None:
-            chain.append(cur.block_type)
+            if cur.block_id not in _dead:      # OI-33: post-forever code never runs
+                chain.append(cur.block_type)
             for child in cur.children:
                 _chains_from(child)
             cur = cur.next
@@ -817,6 +838,7 @@ CODE_EVIDENCE_HEADER = [
     # Executed state-gating is the SMC-2 scoring variant, and the sensor-field
     # list is the mis-wired-sensor diagnostic.
     "state_gated_drivetrain_executed", "gated_sensor_fields",
+    "procedure_parameterized",
 ]
 
 
@@ -845,5 +867,6 @@ def code_evidence_row(ce: CodeEvidence, program, run_id: str, config_version: st
         *calibration_audit(program, geometry_mm, tolerance_pct),
         *smc_lower_columns(program, geometry_mm, tolerance_pct, palette, spec_rule),
         ce.state_gated_drivetrain_executed, ";".join(ce.gated_sensor_fields),
+        ce.procedure_metrics.get("parameterized_calls", 0),
     ]
     return dict(zip(CODE_EVIDENCE_HEADER, values))

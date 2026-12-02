@@ -1,5 +1,7 @@
 """Task-3 hat-execution fidelity: Part A inline broadcast, Part B treatments,
 Part C concurrency flag, Part D fabricated-motion instrumentation."""
+import zlib
+
 import pytest
 from goal_strategy.detector.parsing.parse_blocks import parse_workspace
 from goal_strategy.detector.simulation.simulate_path import (
@@ -36,7 +38,7 @@ def workspace(*stacks):
 
 
 def hat(hat_type, body, fields=""):
-    return f'<block type="{hat_type}" id="h{abs(hash((hat_type, body))) % 9999}">{fields}<next>{body}</next></block>'
+    return f'<block type="{hat_type}" id="h{zlib.crc32((hat_type + body).encode())}">{fields}<next>{body}</next></block>'
 
 
 def receiver(event, body):
@@ -346,7 +348,7 @@ def test_velocity_change_applies_to_continuing_motion():
         '<value name="TIME"><shadow type="math_number"><field name="NUM">1</field></shadow></value>'
         '</block></next></block></next></block>'))
     result = sim(xml)
-    import pytest, math
+    import math
     # wait-portion at the NEW velocity; trailing runoff is separate/fabricated
     wait_step = result.path[0]
     assert math.hypot(wait_step.x - result.origin_x,
@@ -361,11 +363,11 @@ def test_bare_drive_before_wait_still_uses_velocity_times_time():
         '<value name="TIME"><shadow type="math_number"><field name="NUM">2</field></shadow></value>'
         '</block></next></block>'))
     result = sim(xml)
-    import pytest, math
+    import math
     from goal_strategy.detector.simulation.simulate_path import _DEFAULT_DRIVE_VELOCITY_MM_PER_S
     wait_step = result.path[0]
     assert math.hypot(wait_step.x - result.origin_x,
-                      wait_step.y - result.origin_y) ==         pytest.approx(2 * _DEFAULT_DRIVE_VELOCITY_MM_PER_S)
+                      wait_step.y - result.origin_y) == pytest.approx(2 * _DEFAULT_DRIVE_VELOCITY_MM_PER_S)
     assert result.fabricated_steps == [len(result.path) - 1]   # the runoff
 
 
@@ -418,7 +420,7 @@ def test_parser_prefers_block_over_shadow_in_value_slots():
     assert drive.values[0].get_field("VARIABLE") == "rive"
 
 
-def test_variable_driven_drive_amount_evaluates(toy_ctx=None):
+def test_variable_driven_drive_amount_evaluates():
     # set rive = 500 (via math_number_string, the VEX string literal), then
     # drive for (rive) — both OI-13 and OI-14 in one path.
     xml = workspace(hat("pg_events_when_started",
