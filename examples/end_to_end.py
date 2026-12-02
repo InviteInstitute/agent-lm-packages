@@ -12,6 +12,7 @@ It builds a small synthetic session and shows, in order:
   4. learner_models.detect_run_triggers_by_playground, the 4 momentary triggers
   5. learner_models.segment_session, the session split into episodes + pauses
   6. learner_models.detect_inactive_trigger, the 5th (sustained) trigger, DB-free
+  7. goal_strategy.goal_profiles_from_events, goal evidence joined by run index
 
 Everything below is plain data in, plain data out, no DB, no framework.
 """
@@ -113,7 +114,6 @@ def main():
     print(f"  just fired again? {detect_inactive_trigger(last_event, now=now, last_inactive_fire=(-1, now))}"
           "  (None, not due for re-alert yet)")
 
-    print("\n" + BAR)
     assert any(t == "wheel_spin" for t, _i, _d in fires), "expected wheel_spin to fire"
     assert fire and fire[0] == "inactive"
     from goal_strategy import goal_profiles_from_events
@@ -125,7 +125,9 @@ def main():
                                    "end_status": "completed"}})
     goal_distances = compute_run_edit_distances(goal_events)["runs"]
     goal_triggers = detect_run_triggers_by_playground(goal_distances)
+    print("\n" + BAR)
     print("7. Goal evidence joined to learner-model run indices")
+    print(BAR)
     for evidence, distance in zip(goal_output["runs"], goal_distances):
         assert evidence["index"] == distance["index"]
         triggers = [name for name, index, detail in goal_triggers if index == evidence["index"]]

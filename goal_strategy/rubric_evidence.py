@@ -311,7 +311,8 @@ def statically_dead_ids(program) -> set:
                     dead.add(x.block_id)
             for ch in cur.children:
                 _sweep(ch, dead_mode)
-            if cur.block_type == "pg_control_forever" and not dead_mode:
+            if cur.block_type == "pg_control_forever" and not dead_mode \
+                    and not _breaks_out(cur):
                 _sweep(cur.next, True)
                 return
             cur = cur.next
@@ -319,6 +320,22 @@ def statically_dead_ids(program) -> set:
     for root in program.live_stacks:
         _sweep(root, False)
     return dead
+
+
+def _breaks_out(loop) -> bool:
+    """True when a break in the loop's body, outside any inner loop, exits it
+    (the simulator then runs the code after the loop)."""
+    pending = list(loop.children)
+    while pending:
+        node = pending.pop()
+        if node is None:
+            continue
+        if node.block_type == "pg_control_break":
+            return True
+        pending.append(node.next)
+        if node.block_type not in _LOOP_TYPES:
+            pending.extend(node.children)   # an inner loop catches its own breaks
+    return False
 
 
 def fixed_motion_vocabulary(program, dead: set | None = None) -> dict:
