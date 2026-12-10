@@ -1,0 +1,9 @@
+name = "learner_proofs"
+defaultTargets = ["LearnerProofs", "diffcheck"]
+
+[[lean_lib]]
+name = "LearnerProofs"
+
+[[lean_exe]]
+name = "diffcheck"
+root = "Main"

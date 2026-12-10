@@ -8,16 +8,8 @@ with the values typed into it.
     after each one moves up into its place. That is a disabled block (Blockly skips
     it and runs on) and a comment block. Disabling a block scores like deleting it,
     and adding or editing a comment block scores 0.
-  * Typed-in values count. A shadow is not a node, so the value it holds (a number,
-    some text, a dropdown default, and the same for any shadow inside it) is copied
-    onto the block that owns the slot, as a field named SLOT.FIELD. Changing drive
-    100 to 150 is one field change. A shadow hidden behind a connected block is not
-    what runs, so it is skipped. A real literal block (one dragged into the slot) is
-    already a node with its own field, so it is not copied up and an edit to it
-    still costs 1, not 2.
-  * Which My Block a call runs counts. The proccode lives in a <mutation>, not a
-    field, so it is copied onto procedures_call and procedures_definition as a
-    PROCCODE field. Otherwise calls to two different My Blocks look identical.
+  * Typed-in values and which My Block a call runs count, the same way they do in
+    xml_to_block_ast (see ast_builder._typed_in_fields).
 
 Everything else Blockly writes that does not change what runs is already ignored
 by the parser: block ids, positions, collapsed and inline state, block and workspace
@@ -28,10 +20,8 @@ import xml.etree.ElementTree as ET
 from log_parser_delta_engine.liveness import (
     is_disabled,
     next_block,
-    procedure_name,
     split_stacks,
     strip_namespaces,
-    value_input,
 )
 
 from .ast_builder import root_to_block_ast
@@ -55,21 +45,6 @@ def _drop_inert(root):
             parent[after] = container
 
 
-def _shadow_fields(slot, shadow):
-    """(SLOT.FIELD, text) for every field in a shadow and in the shadows inside it."""
-    out, pending = [], [(slot, shadow)]
-    while pending:
-        prefix, el = pending.pop()
-        for child in el:
-            if child.tag == "field" and child.get("name"):
-                out.append((f"{prefix}.{child.get('name')}", child.text))
-            elif child.tag == "value":
-                inner = value_input(child)
-                if inner is not None and inner.tag == "shadow":
-                    pending.append((f"{prefix}.{child.get('name')}", inner))
-    return out
-
-
 def scoring_ast(xml):
     """{nodes, edges, roots} for the live code in a workspace XML. Blank, malformed
     or hat-less input gives an empty tree."""
@@ -85,16 +60,4 @@ def scoring_ast(xml):
         if id(el) not in live:
             root.remove(el)
     _drop_inert(root)
-
-    for block in list(root.iter("block")):
-        added = []
-        name = procedure_name(block)
-        if name:
-            added.append(("PROCCODE", name))
-        for value in block.findall("value"):
-            inner = value_input(value)
-            if inner is not None and inner.tag == "shadow":
-                added.extend(_shadow_fields(value.get("name"), inner))
-        for key, text in added:
-            ET.SubElement(block, "field", name=key).text = text
     return root_to_block_ast(root)

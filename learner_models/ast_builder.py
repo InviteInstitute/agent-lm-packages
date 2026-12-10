@@ -8,7 +8,11 @@ numbers the model was trained on. Don't change the shape without checking that.
 """
 import xml.etree.ElementTree as ET
 
-from log_parser_delta_engine.liveness import extract_workspace_xml  # noqa: F401 (public API)
+from log_parser_delta_engine.liveness import (  # noqa: F401 (extract_workspace_xml is public API)
+    extract_workspace_xml,
+    procedure_name,
+    value_input,
+)
 
 
 def _strip_namespace(elem):
@@ -35,28 +39,67 @@ def _get_immediate_fields(block_elem):
     return fields
 
 
-def _get_block_node_info(block_elem):
-    return {
-        "id": block_elem.attrib.get("id"),
-        "type": block_elem.attrib.get("type", "unknown"),
-        "fields": _get_immediate_fields(block_elem),
-    }
-
-
-def _find_child_blocks(container_elem, allow_shadow=False):
-    out = []
-    for child in container_elem:
-        if child.tag == "block" or (allow_shadow and child.tag == "shadow"):
-            out.append(child)
+def _shadow_fields(slot, shadow):
+    """(SLOT.FIELD, text) for every field in a shadow and in the shadows inside it."""
+    out, pending = [], [(slot, shadow)]
+    while pending:
+        prefix, el = pending.pop()
+        for child in el:
+            if child.tag == "field" and child.get("name"):
+                out.append((f"{prefix}.{child.get('name')}", child.text))
+            elif child.tag == "value":
+                inner = value_input(child)
+                if inner is not None and inner.tag == "shadow":
+                    pending.append((f"{prefix}.{child.get('name')}", inner))
     return out
 
 
-def xml_to_block_ast(xml_string, keep_shadow=False):
+def _typed_in_fields(block_elem):
+    """What a block runs with that is not one of its own fields.
+
+    A shadow is not a node, so the value it holds (a number, some text, a dropdown
+    default, and the same for any shadow inside it) is copied onto the block that
+    owns the slot, as a field named SLOT.FIELD. Changing drive 100 to 150 is then one
+    field change. A shadow hidden behind a connected block is not what runs, so it is
+    skipped. A real literal block (one dragged into the slot) is already a node with
+    its own field, so it is not copied up and an edit to it still costs 1, not 2.
+
+    Which My Block a call runs lives in a <mutation>, so it is copied onto
+    procedures_call and procedures_definition as a PROCCODE field. Otherwise calls to
+    two different My Blocks look identical."""
+    added = []
+    name = procedure_name(block_elem)
+    if name:
+        added.append(("PROCCODE", name))
+    for value in block_elem.findall("value"):
+        inner = value_input(value)
+        if inner is not None and inner.tag == "shadow":
+            added.extend(_shadow_fields(value.get("name"), inner))
+    return added
+
+
+def _get_block_node_info(block_elem):
+    fields = _get_immediate_fields(block_elem)
+    for key, text in _typed_in_fields(block_elem):
+        fields[key] = (text or "").strip()
+    return {
+        "id": block_elem.attrib.get("id"),
+        "type": block_elem.attrib.get("type", "unknown"),
+        "fields": fields,
+    }
+
+
+def _find_child_blocks(container_elem):
+    return [child for child in container_elem if child.tag == "block"]
+
+
+def xml_to_block_ast(xml_string):
     """Parse workspace XML into {nodes, edges, roots}. nodes maps a block id to its
     type and fields, edges record the parent/child links (tagged by connection kind,
-    value/statement/next, plus the slot), and roots lists the top-level blocks. Shadow
-    blocks are dropped unless keep_shadow is set, and blank or malformed input returns
-    an empty AST instead of raising."""
+    value/statement/next, plus the slot), and roots lists the top-level blocks. A
+    shadow is not a node: the values it holds become fields of the block that owns
+    its slot (see _typed_in_fields). Blank or malformed input returns an empty AST
+    instead of raising."""
     if not xml_string:
         return {"nodes": {}, "edges": [], "roots": []}
 
@@ -64,10 +107,10 @@ def xml_to_block_ast(xml_string, keep_shadow=False):
         root = _parse_xml_string(xml_string)
     except (ET.ParseError, ValueError):  # ValueError: lone surrogates
         return {"nodes": {}, "edges": [], "roots": []}
-    return root_to_block_ast(root, keep_shadow)
+    return root_to_block_ast(root)
 
 
-def root_to_block_ast(root, keep_shadow=False):
+def root_to_block_ast(root):
     """xml_to_block_ast for a workspace that is already parsed, with namespaces
     stripped."""
     nodes, edges, roots = {}, [], []
@@ -91,7 +134,7 @@ def root_to_block_ast(root, keep_shadow=False):
         for child in block_elem:
             if child.tag in ("next", "statement", "value"):
                 slot_name = child.attrib.get("name") if child.tag != "next" else None
-                nested = _find_child_blocks(child, allow_shadow=keep_shadow)
+                nested = _find_child_blocks(child)
                 for i, nb in enumerate(nested):
                     out.append((nb, current_id, child.tag, slot_name, i))
         return out
@@ -101,12 +144,10 @@ def root_to_block_ast(root, keep_shadow=False):
     # program no longer costs a stack frame per block.
     pending = []
     for child in reversed(list(root)):
-        if child.tag == "block" or (child.tag == "shadow" and keep_shadow):
+        if child.tag == "block":
             pending.append((child, None, None, None, 0))
     while pending:
         block_elem, parent_id, edge_type, slot, order = pending.pop()
-        if block_elem.tag == "shadow" and not keep_shadow:
-            continue
         current_id = register(block_elem)
         if parent_id is None:
             roots.append(current_id)

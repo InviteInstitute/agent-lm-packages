@@ -261,3 +261,26 @@ python examples/realtime.py              # online goal profiling, event by event
 For standalone goal validation, install `.[dev]` and run `python -m pytest -q -m "not corpus"`.
 [goal_strategy/README.md](goal_strategy/README.md) covers associated-outcome APIs, optional tools,
 external data paths and full-corpus qualification.
+
+## Lean proofs
+
+`lean/` holds Lean 4 models of the trigger rules, the inactive trigger, the edit cost
+model, the session segmenter, the block AST parser, the live-stack search and scoring_ast, with
+machine-checked proofs of what they promise. A
+proof covers the Lean model, so `test_lean_model.py` runs each model against the Python
+on random inputs to keep the two the same.
+
+```bash
+cd lean && lake build                    # checks every proof, needs elan (Lean 4)
+cd .. && python -m pytest -q test_lean_model.py
+```
+
+| File | Proves |
+|---|---|
+| `Triggers.lean` | the trigger loop equals a stateless rule for each of the four triggers, wheel_spin fires once per streak of reruns and iterative once per stretch of edits, and the triggers in one playground stretch never depend on runs in another |
+| `Inactive.lean` | every stored inactive fire gets its own run index (all -1 or below), a re-alert waits RE_ALERT_SECONDS, a new idle streak fires at once |
+| `Cost.lean` | rename costs are symmetric, zero only between equal nodes, never above an insert or delete, and obey the triangle inequality exactly when FIELD_CHANGE_COST ≤ 2 × TYPE_CHANGE_COST |
+| `Segment.lean` | episodes are ordered and never overlap, none runs across an INACTIVE_PAUSE, every CODE/RUN/RESET event lands in one, pause lengths stay in their ranges |
+| `AstBuilder.lean` | the stack walk root_to_block_ast runs gives the recursive pre-order, and it always builds a forest with "generated_{n}" ids: ids never repeat, each block is a root or hangs off exactly one parent, and every edge goes from an earlier block to a later one, so there is no cycle |
+| `Liveness.lean` | split_stacks marks exactly the enabled hats and the My Block definitions reachable from them through calls, and its worklist always finishes |
+| `ScoringAst.lean` | the score reads only the live stacks, no disabled or comment block reaches the AST builder at any depth, and when all code runs scoring_ast and xml_to_block_ast give the same AST |
