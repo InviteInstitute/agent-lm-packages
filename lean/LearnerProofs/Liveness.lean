@@ -21,29 +21,6 @@ def hatTypes : List String :=
    "pg_events_when_timer", "pg_events_optical_detect_object", "pg_events_when_under_attack",
    "pg_events_when_level_up"]
 
-def disabled (e : El) : Bool :=
-  e.attr "disabled" == some "true" || e.attr "disabled" == some "1" ||
-    !((e.attr "disabled-reasons").getD "").isEmpty
-
-def mutationOf (e : El) : List (String × String) :=
-  ((e.children.find? (·.tag == "mutation")).map (·.attrs)).getD []
-
-/-- A definition keeps its mutation on the last procedures_prototype in its statements. -/
-def protoHolder (e : El) : Option El :=
-  (((e.children.filter (·.tag == "statement")).flatMap (·.children)).filter
-    (·.attr "type" == some "procedures_prototype")).getLast?
-
-def nonEmpty : Option String → Option String
-  | some "" => none
-  | x => x
-
-/-- procedure_name. -/
-def procName (e : El) : Option String :=
-  if e.attr "type" == some "procedures_definition" then
-    (protoHolder e).bind fun h => nonEmpty ((mutationOf h).lookup "proccode")
-  else if e.attr "type" == some "procedures_call" then nonEmpty ((mutationOf e).lookup "proccode")
-  else none
-
 mutual
 /-- executed_blocks: the block unless disabled, its statements and value inputs unless
 disabled, and its next chain always. -/

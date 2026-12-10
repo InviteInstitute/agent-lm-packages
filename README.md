@@ -283,4 +283,4 @@ cd .. && python -m pytest -q test_lean_model.py
 | `Segment.lean` | episodes are ordered and never overlap, none runs across an INACTIVE_PAUSE, every CODE/RUN/RESET event lands in one, pause lengths stay in their ranges |
 | `AstBuilder.lean` | the stack walk root_to_block_ast runs gives the recursive pre-order, and it always builds a forest with "generated_{n}" ids: ids never repeat, each block is a root or hangs off exactly one parent, and every edge goes from an earlier block to a later one, so there is no cycle |
 | `Liveness.lean` | split_stacks marks exactly the enabled hats and the My Block definitions reachable from them through calls, and its worklist always finishes |
-| `ScoringAst.lean` | the score reads only the live stacks, and no disabled or comment block reaches the AST builder at any depth |
+| `ScoringAst.lean` | the score reads only the live stacks, no disabled or comment block reaches the AST builder at any depth, and when all code runs scoring_ast and xml_to_block_ast give the same AST |

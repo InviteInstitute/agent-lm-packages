@@ -59,13 +59,81 @@ def Ast.ids (a : Ast) : List String := a.nodes.map (·.id)
 def setField (fs : List (String × String)) (k v : String) : List (String × String) :=
   if fs.any (·.1 == k) then fs.map (fun p => if p.1 = k then (k, v) else p) else fs ++ [(k, v)]
 
-/-- _get_immediate_fields. Python's strip also drops Unicode spaces, trimAscii only ASCII
+def disabled (e : El) : Bool :=
+  e.attr "disabled" == some "true" || e.attr "disabled" == some "1" ||
+    !((e.attr "disabled-reasons").getD "").isEmpty
+
+def mutationOf (e : El) : List (String × String) :=
+  ((e.children.find? (·.tag == "mutation")).map (·.attrs)).getD []
+
+/-- A definition keeps its mutation on the last procedures_prototype in its statements. -/
+def protoHolder (e : El) : Option El :=
+  (((e.children.filter (·.tag == "statement")).flatMap (·.children)).filter
+    (·.attr "type" == some "procedures_prototype")).getLast?
+
+def nonEmpty : Option String → Option String
+  | some "" => none
+  | x => x
+
+/-- procedure_name. -/
+def procName (e : El) : Option String :=
+  if e.attr "type" == some "procedures_definition" then
+    (protoHolder e).bind fun h => nonEmpty ((mutationOf h).lookup "proccode")
+  else if e.attr "type" == some "procedures_call" then nonEmpty ((mutationOf e).lookup "proccode")
+  else none
+
+/-! ## Typed-in values and procedure names (_typed_in_fields) -/
+
+def hasEnabledBlock (cs : List El) : Bool := cs.any (fun b => b.tag == "block" && !disabled b)
+
+def slotName (c : El) : String := (c.attr "name").getD "None"
+
+def fieldEntries (pre : String) (cs : List El) : List (String × String) :=
+  cs.filterMap fun c =>
+    if c.tag = "field" then
+      match c.attr "name" with
+      | some n => if n = "" then none else some (pre ++ "." ++ n, c.text)
+      | none => none
+    else none
+
+mutual
+/-- _shadow_fields. The Python's stack pops the last nested shadow first, so the
+nested ones are visited last to first. -/
+def shadowVisit (pre : String) : El → List (String × String)
+  | .mk _ _ _ cs => fieldEntries pre cs ++ nestedRev pre cs
+
+def nestedRev (pre : String) : List El → List (String × String)
+  | [] => []
+  | (.mk t a x inner) :: cs =>
+    nestedRev pre cs ++
+      (if t = "value" ∧ hasEnabledBlock inner = false then
+        firstShadow (pre ++ "." ++ slotName (.mk t a x inner)) inner else [])
+
+def firstShadow (pre : String) : List El → List (String × String)
+  | [] => []
+  | s :: ss => if s.tag = "shadow" then shadowVisit pre s else firstShadow pre ss
+end
+
+def valueFields : List El → List (String × String)
+  | [] => []
+  | (.mk t a x inner) :: cs =>
+    (if t = "value" ∧ hasEnabledBlock inner = false then firstShadow (slotName (.mk t a x inner)) inner
+     else []) ++ valueFields cs
+
+/-- The fields scoring_ast adds to a block: PROCCODE, then each shadow's values. -/
+def newFields (e : El) : List (String × String) :=
+  (match procName e with
+   | some n => [("PROCCODE", n)]
+   | none => []) ++ valueFields e.children
+
+/-- _get_block_node_info's fields: _get_immediate_fields, then _typed_in_fields. Python's strip also drops Unicode spaces, trimAscii only ASCII
 ones, so the cross-check types ASCII only. -/
 def fieldsOf (e : El) : List (String × String) :=
-  e.children.foldl (fun fs c =>
-    match c.tag, c.attr "name" with
-    | "field", some n => if n = "" then fs else setField fs n c.text.trimAscii.toString
-    | _, _ => fs) []
+  (newFields e).foldl (fun fs kv => setField fs kv.1 kv.2.trimAscii.toString)
+    (e.children.foldl (fun fs c =>
+      match c.tag, c.attr "name" with
+      | "field", some n => if n = "" then fs else setField fs n c.text.trimAscii.toString
+      | _, _ => fs) [])
 
 /-- The while loop in register: gen n, gen (n + 1), ... until one is free. -/
 def pick (gen : Nat → String) (taken : List String) (n : Nat) : Nat → String

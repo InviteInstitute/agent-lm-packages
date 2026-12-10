@@ -4,9 +4,9 @@ import LearnerProofs.Liveness
 # The tree run scoring diffs (learner_models/scoring_ast.py)
 
 `scoreTops` is scoring_ast on a workspace's top-level blocks: keep the live stacks,
-drop disabled and comment blocks with their next chain moved up (`drop`), copy the
-shadow values and procedure names onto their blocks as fields (`addFields`), then
-build the AST.
+drop disabled and comment blocks with their next chain moved up (`drop`), then build
+the AST. The builder itself copies shadow values and procedure names onto their
+blocks (`AstBuilder.fieldsOf`), so this tree and xml_to_block_ast's agree on fields.
 -/
 namespace LearnerProofs.ScoringAst
 
@@ -49,62 +49,6 @@ def firstOf : List El → List El
   | b :: bs => if b.tag = "block" then (if inert b then after b else [drop b]) else firstOf bs
 end
 
-/-! ## Typed-in values and procedure names -/
-
-def hasEnabledBlock (cs : List El) : Bool := cs.any (fun b => b.tag == "block" && !disabled b)
-
-def slotName (c : El) : String := (c.attr "name").getD "None"
-
-def fieldEntries (pre : String) (cs : List El) : List (String × String) :=
-  cs.filterMap fun c =>
-    if c.tag = "field" then
-      match c.attr "name" with
-      | some n => if n = "" then none else some (pre ++ "." ++ n, c.text)
-      | none => none
-    else none
-
-mutual
-/-- _shadow_fields. The Python's stack pops the last nested shadow first, so the
-nested ones are visited last to first. -/
-def shadowVisit (pre : String) : El → List (String × String)
-  | .mk _ _ _ cs => fieldEntries pre cs ++ nestedRev pre cs
-
-def nestedRev (pre : String) : List El → List (String × String)
-  | [] => []
-  | (.mk t a x inner) :: cs =>
-    nestedRev pre cs ++
-      (if t = "value" ∧ hasEnabledBlock inner = false then
-        firstShadow (pre ++ "." ++ slotName (.mk t a x inner)) inner else [])
-
-def firstShadow (pre : String) : List El → List (String × String)
-  | [] => []
-  | s :: ss => if s.tag = "shadow" then shadowVisit pre s else firstShadow pre ss
-end
-
-def valueFields : List El → List (String × String)
-  | [] => []
-  | (.mk t a x inner) :: cs =>
-    (if t = "value" ∧ hasEnabledBlock inner = false then firstShadow (slotName (.mk t a x inner)) inner
-     else []) ++ valueFields cs
-
-/-- The fields scoring_ast adds to a block: PROCCODE, then each shadow's values. -/
-def newFields (e : El) : List (String × String) :=
-  (match procName e with
-   | some n => [("PROCCODE", n)]
-   | none => []) ++ valueFields e.children
-
-mutual
-def addFields : El → El
-  | .mk t a x cs =>
-    .mk t a x (addList cs ++
-      (if t = "block" then (newFields (.mk t a x cs)).map (fun kv => El.mk "field" [("name", kv.1)] kv.2 [])
-       else []))
-
-def addList : List El → List El
-  | [] => []
-  | c :: cs => addFields c :: addList cs
-end
-
 /-! ## scoring_ast -/
 
 /-- The live stacks, in document order. -/
@@ -112,7 +56,7 @@ def activeOf (tops : List El) : List El :=
   ((List.range tops.length).filter (· ∈ live tops)).map (top tops)
 
 def scoreActive (active : List El) : Ast :=
-  stackBuild vexGen (addFields (drop (.mk "xml" [] "" active)))
+  stackBuild vexGen (drop (.mk "xml" [] "" active))
 
 def scoreTops (tops : List El) : Ast := scoreActive (activeOf tops)
 
@@ -185,34 +129,52 @@ theorem firstOf_clean : ∀ bs : List El, CleanList (firstOf bs)
     · exact firstOf_clean bs
 end
 
-theorem addFields_inert (e : El) : inert (addFields e) = inert e := by
-  cases e; simp only [addFields]; rfl
-
-theorem fields_clean (kvs : List (String × String)) :
-    CleanList (kvs.map (fun kv => El.mk "field" [("name", kv.1)] kv.2 [])) := by
-  induction kvs with
-  | nil => simp [CleanList]
-  | cons kv kvs ih => exact ⟨by simp [inert, El.tag], by simp [Clean, CleanList], ih⟩
-
-mutual
-theorem addFields_clean : ∀ e : El, Clean e → Clean (addFields e)
-  | .mk t a x cs, h => by
-    simp only [addFields, Clean, cleanList_append] at h ⊢
-    refine ⟨addList_clean cs h, ?_⟩
-    split
-    · exact fields_clean _
-    · simp [CleanList]
-theorem addList_clean : ∀ cs : List El, CleanList cs → CleanList (addList cs)
-  | [], _ => by simp [addList, CleanList]
-  | c :: cs, ⟨h1, h2, h3⟩ => by
-    simp only [addList, CleanList]
-    exact ⟨by rw [addFields_inert]; exact h1, addFields_clean c h2, addList_clean cs h3⟩
-end
-
 /-- **No disabled or comment block reaches the AST builder**: the tree scoring_ast
 hands to root_to_block_ast has none, at any depth. -/
-theorem scored_tree_clean (active : List El) :
-    Clean (addFields (drop (.mk "xml" [] "" active))) :=
-  addFields_clean _ (drop_clean _)
+theorem scored_tree_clean (active : List El) : Clean (drop (.mk "xml" [] "" active)) :=
+  drop_clean _
+
+/-! ## No discrepancy with xml_to_block_ast -/
+
+theorem spliced_nil : ∀ cs : List El, CleanList cs → spliced cs = []
+  | [], _ => by simp [spliced]
+  | c :: cs, ⟨h1, _, h3⟩ => by simp [spliced, h1, spliced_nil cs h3]
+
+mutual
+theorem drop_id : ∀ e : El, Clean e → drop e = e
+  | .mk t a x cs, h => by
+    simp only [Clean] at h
+    simp only [drop, keep_id cs h, spliced_nil cs h, List.append_nil]
+theorem keep_id : ∀ cs : List El, CleanList cs → keep cs = cs
+  | [], _ => by simp [keep]
+  | c :: cs, ⟨h1, h2, h3⟩ => by
+    simp only [keep, h1, Bool.false_eq_true, ite_false, drop_id c h2, keep_id cs h3]
+    rfl
+end
+
+theorem activeOf_all (tops : List El) (h : ∀ i < tops.length, i ∈ live tops) :
+    activeOf tops = tops := by
+  unfold activeOf
+  rw [List.filter_eq_self.2 (fun i hi => by simpa using h i (List.mem_range.1 hi))]
+  apply List.ext_getElem (by simp)
+  intro i h1 h2
+  simp [top, List.getElem?_eq_getElem h2]
+
+/-- **No discrepancy**: when every stack runs and no block is disabled or a comment,
+scoring_ast and xml_to_block_ast build the same AST, typed-in values included. They
+differ only by the code that does not run. -/
+theorem scoring_eq_plain (root : El)
+    (hlive : ∀ i < (root.children.filter (·.tag == "block")).length,
+      i ∈ live (root.children.filter (·.tag == "block")))
+    (hclean : CleanList (root.children.filter (·.tag == "block"))) :
+    scoringAst root = stackBuild vexGen root := by
+  unfold scoringAst scoreTops scoreActive
+  rw [activeOf_all _ hlive, drop_id (.mk "xml" [] "" _) hclean]
+  cases root with
+  | mk t a x cs =>
+    have : ∀ c : El, (decide (c.tag = "block") && c.tag == "block") = decide (c.tag = "block") := by
+      intro c; by_cases h : c.tag = "block" <;> simp [h]
+    simp only [stackBuild, El.children, List.filter_filter, this]
+
 
 end LearnerProofs.ScoringAst
