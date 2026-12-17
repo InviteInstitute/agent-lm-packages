@@ -161,13 +161,46 @@ All triggers read the integer `edit_distance` of each run, except `inactive`, wh
 | `iterative` | 6+ runs with edit_distance 1+ (steady editing) | momentary | `ITERATIVE_DEFAULT_THRESHOLD` (per-playground overrides in `ITERATIVE_THRESHOLDS`) |
 | `inactive` | no event for 240s+ | sustained | `INACTIVE_TRIGGER_SECONDS` |
 
-The four momentary triggers are pure functions of the edit-distance sequence
+By default the four momentary triggers are pure functions of the edit-distance sequence
 (`detect_run_triggers` / `detect_run_triggers_by_playground`). The thresholds are in
 `constants.py`. Each fire is `(trigger_type, run_index, detail)`. Dedupe on `run_index`.
 
 `detect_run_triggers_by_playground` divides `runs` into same-playground stretches and runs the
 detection on each stretch. The counters reset on a playground switch. Each playground uses its own
 `iterative` threshold. The returned `run_index` values stay global.
+
+### Shan study
+
+Choose one wheel-spinning detector per call. The other triggers keep their usual rules.
+The default `wheel_spin` still fires after six unchanged reruns.
+
+| `wheel_spin` argument and returned trigger type | When it fires |
+|---|---|
+| `wheel_spin-day1` | After three unchanged reruns with a recorded weight below 2,000 kg on the triggering run, provided no run has met the goal for this task |
+| `wheel_spin-dayg` | After three unchanged reruns, regardless of weight |
+
+The initial run sets the baseline. Both variants can first fire on run index 3.
+Each fires once per streak. An edit starts a new streak.
+
+For Day 1, pass the full session and attach the numeric `weight_cleared` in kg from
+each run's playground result. The host matches outcomes to runs by index.
+A single run at or above 2,000 kg turns off Day 1 for that playground for the rest
+of the session, even if the student edits the code or leaves and returns.
+A missing or invalid weight delays the trigger until a measured rerun in the same
+streak. A recorded zero counts as below the goal.
+
+```python
+runs = compute_run_edit_distances(events)["runs"]
+for run in runs:
+    run["weight_cleared"] = weights_kg_by_run_index.get(run["index"])
+
+day1 = detect_run_triggers_by_playground(runs, wheel_spin="wheel_spin-day1")
+dayg = detect_run_triggers_by_playground(runs, wheel_spin="wheel_spin-dayg")
+```
+
+For a single task, `detect_run_triggers` accepts the same `wheel_spin` argument.
+For Day 1, also pass `weights_kg` with one value per edit distance, including the
+initial run. Use `None` for missing results.
 
 ## The `inactive` DB seam
 

@@ -124,6 +124,10 @@ detect_run_triggers_by_playground(runs)
 [("wheel_spin", 6, {"label": "Wheel-spinning", "value": "6 identical reruns"})]
 ```
 
+The [Shan study variants](learner_models/README.md#shan-study) use three unchanged
+reruns. Select `wheel_spin="wheel_spin-day1"` for the 2,000 kg goal check or
+`wheel_spin="wheel_spin-dayg"` to ignore weight.
+
 The `inactive` trigger has its own call and returns the same tuple shape.
 
 ```python

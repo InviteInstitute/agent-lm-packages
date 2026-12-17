@@ -12,7 +12,7 @@ from log_parser_delta_engine import (
 )
 from log_parser_delta_engine.humanize import ORPHAN_HEADER
 from learner_models import (
-    compute_run_edit_distances, detect_run_triggers,
+    compute_run_edit_distances, detect_run_triggers, detect_run_triggers_by_playground,
     detect_inactive_trigger, segment_session, detect_switches, INACTIVE_RUN_INDEX,
 )
 
@@ -377,6 +377,68 @@ def test_wheel_spin_dedupes():
     fired = [(t, i) for (t, i, _d) in detect_run_triggers([None, 0, 0, 0, 0, 0, 0, 0, 0])]
     wheel_fires = [(t, i) for (t, i) in fired if t == "wheel_spin"]
     assert len(wheel_fires) == 1
+
+
+def test_study_wheel_spin_variants_leave_default_alone():
+    xml = ws(started(drive("a", 100)))
+    runs = compute_run_edit_distances(
+        [_make_run(i, xml, "CastleCrasherPlus") for i in range(8)]
+    )["runs"]
+    for run in runs:
+        run["weight_cleared"] = 1999
+    for name, label, index in [
+        ("wheel_spin-day1", "Wheel-spinning-day1", 3),
+        ("wheel_spin-dayg", "Wheel-spinning-dayg", 3),
+        ("wheel_spin", "Wheel-spinning", 6),
+    ]:
+        assert detect_run_triggers_by_playground(runs, wheel_spin=name) == [
+            (name, index, {"label": label, "value": f"{index} identical reruns"})
+        ]
+
+
+def test_day1_goal_counts_the_first_run_and_the_triggering_run():
+    for index, kg in [(0, 2000), (2, 2500), (3, 2000)]:
+        runs = [{"edit_distance": ed, "weight_cleared": 0} for ed in [None, 0, 0, 0]]
+        runs[index]["weight_cleared"] = kg
+        assert not detect_run_triggers_by_playground(runs, wheel_spin="wheel_spin-day1")
+        assert detect_run_triggers_by_playground(runs, wheel_spin="wheel_spin-dayg")[0][:2] == (
+            "wheel_spin-dayg", 3
+        )
+
+
+def test_day1_goal_survives_edits_and_does_not_cancel_earlier_fires():
+    runs = [{"edit_distance": ed, "weight_cleared": 0}
+            for ed in [None, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]]
+    runs[6]["weight_cleared"] = 2000
+    day1 = detect_run_triggers_by_playground(runs, wheel_spin="wheel_spin-day1")
+    dayg = detect_run_triggers_by_playground(runs, wheel_spin="wheel_spin-dayg")
+    assert [(t, i) for t, i, _ in day1] == [("wheel_spin-day1", 3)]
+    assert [(t, i) for t, i, _ in dayg] == [("wheel_spin-dayg", i) for i in (3, 7, 11)]
+
+
+def test_day1_goal_is_specific_to_the_task():
+    runs = [{"playground": pg, "edit_distance": ed, "weight_cleared": kg}
+            for pg, kg in [("A", 2000), ("B", 1000), ("A", 0)] for ed in [None, 0, 0, 0]]
+    fired = detect_run_triggers_by_playground(runs, wheel_spin="wheel_spin-day1")
+    assert [(t, i) for t, i, _ in fired] == [("wheel_spin-day1", 7)]
+
+
+def test_day1_waits_for_a_measurement_and_dayg_needs_no_weight():
+    edits = [None, 0, 0, 0, 0, 0]
+    day1 = detect_run_triggers(edits, wheel_spin="wheel_spin-day1",
+                               weights_kg=[0, 0, 0, None, 0, 0])
+    assert day1 == [("wheel_spin-day1", 4, {"label": "Wheel-spinning-day1",
+                                          "value": "4 identical reruns"})]
+    dayg = detect_run_triggers(edits, wheel_spin="wheel_spin-dayg")
+    assert [(t, i) for t, i, _ in dayg] == [("wheel_spin-dayg", 3)]
+
+
+def test_day1_ignores_invalid_weights_and_keeps_other_triggers():
+    runs = [{"edit_distance": ed} for ed in [None, 0, 0, 0, 0, 13]]
+    for kg in [None, False, -1, float("nan"), float("inf")]:
+        runs[3]["weight_cleared"] = kg
+        fired = detect_run_triggers_by_playground(runs, wheel_spin="wheel_spin-day1")
+        assert [(t, i) for t, i, _ in fired] == [("resilience", 5), ("explorer", 5)]
 
 
 def test_resilience_fires():
