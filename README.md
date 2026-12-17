@@ -262,6 +262,11 @@ For standalone goal validation, install `.[dev]` and run `python -m pytest -q -m
 [goal_strategy/README.md](goal_strategy/README.md) covers associated-outcome APIs, optional tools,
 external data paths and full-corpus qualification.
 
+## Verification
+
+See [Verification](verification/README.md) for the bounded trigger checks, symbolic
+execution and stream model. Run these separately from the ordinary pytest suite.
+
 ## Lean proofs
 
 `lean/` holds Lean 4 models of the trigger rules, the inactive trigger, the edit cost

@@ -12,6 +12,7 @@ dependencies = ["apted>=1.0", "pyyaml"]
 [project.optional-dependencies]
 goal-strategy-analysis = ["pandas", "pyarrow"]
 dev = ["pytest", "build", "pandas", "pyarrow", "zss"]
+verify = ["pytest", "hypothesis==6.177.1", "crosshair-tool==0.0.118", "z3-solver==5.5.0.0"]
 
 [tool.setuptools]
 include-package-data = false
