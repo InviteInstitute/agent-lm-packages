@@ -9,3 +9,6 @@ __pycache__/
 /*.csv
 /screenshots/
 .venv/
+
+.hypothesis/
+/verification/states/
