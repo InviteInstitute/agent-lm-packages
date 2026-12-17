@@ -123,7 +123,7 @@ only when it actually computes a distance, so identical re-runs and cached pairs
 **`fires`** is a list of `(trigger_type, run_index, detail)` tuples:
 
 ```python
-("wheel_spin", 6, {"label": "Wheel-spinning", "value": "6 identical reruns"})
+("wheel_spin-dayg", 3, {"label": "Wheel-spinning-dayg", "value": "3 identical reruns"})
 #  trigger_type: str   run_index: int (global)   detail: {"label": str, "value": str}
 ```
 
@@ -151,11 +151,13 @@ only when it actually computes a distance, so identical re-runs and cached pairs
 
 ## The five triggers
 
-All triggers read the integer `edit_distance` of each run, except `inactive`, which is time-based.
+Each call checks four run triggers, including one of the two wheel-spinning variants.
+The fifth trigger, `inactive`, uses elapsed time.
 
 | trigger | rule | kind | constant |
 |---|---|---|---|
-| `wheel_spin` | 6+ zero-edit runs in a row (re-running identical code) | momentary | `WHEEL_SPIN_ZERO_RUNS` |
+| `wheel_spin-dayg` (default) | 3+ zero-edit runs in a row | momentary | `WHEEL_SPIN_ZERO_RUNS` |
+| `wheel_spin-day1` | 3+ zero-edit runs in a row with a measured result and the task goal still unmet | momentary | `WHEEL_SPIN_ZERO_RUNS`, `DAY1_GOAL_KG` |
 | `resilience` | a real edit right after 4+ zeros (got unstuck) | momentary | `RESILIENCE_ZERO_RUNS` |
 | `explorer` | one run with edit_distance 13+ (big rewrite) | momentary | `EXPLORER_EDIT_DISTANCE` |
 | `iterative` | 6+ runs with edit_distance 1+ (steady editing) | momentary | `ITERATIVE_DEFAULT_THRESHOLD` (per-playground overrides in `ITERATIVE_THRESHOLDS`) |
@@ -172,7 +174,7 @@ detection on each stretch. The counters reset on a playground switch. Each playg
 ### Shan study
 
 Choose one wheel-spinning detector per call. The other triggers keep their usual rules.
-The default `wheel_spin` still fires after six unchanged reruns.
+Day G is the default.
 
 | `wheel_spin` argument and returned trigger type | When it fires |
 |---|---|

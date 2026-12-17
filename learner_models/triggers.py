@@ -3,8 +3,8 @@
 Four are momentary. They read the per-run edit distances. The Day 1 variant
 also reads the measured weight cleared on each run.
 
-  wheel_spin : >= WHEEL_SPIN_ZERO_RUNS zero-edit runs in a row (the student keeps
-               running the same code), goes quiet until a real edit re-arms it.
+  Wheel-spinning fires once per streak of three or more unchanged reruns.
+  Day G ignores weight. Day 1 also checks the 2,000 kg goal.
   resilience : a real edit right after >= RESILIENCE_ZERO_RUNS zeros (they got unstuck).
   explorer   : one run with edit_distance >= EXPLORER_EDIT_DISTANCE (a big rewrite).
   iterative  : ITERATIVE_DEFAULT_THRESHOLD runs with edit_distance > 0 (steady editing).
@@ -26,7 +26,7 @@ from .constants import (
     ITERATIVE_THRESHOLDS,
     RE_ALERT_SECONDS,
     RESILIENCE_ZERO_RUNS,
-    WHEEL_SPIN_THRESHOLDS,
+    WHEEL_SPIN_ZERO_RUNS,
 )
 from .constants import (
     TRIGGER_LABELS as LABELS,
@@ -37,16 +37,16 @@ from .constants import (
 # The four momentary triggers
 # ---------------------------------------------------------------------------
 def detect_run_triggers(edit_distances, iterative_threshold=ITERATIVE_DEFAULT_THRESHOLD, *,
-                        wheel_spin="wheel_spin", weights_kg=None):
+                        wheel_spin="wheel_spin-dayg", weights_kg=None):
     """One pass over the edit_distance sequence (its first element is None). Returns
     a (trigger_type, run_index, detail) tuple for each fire. It's deterministic,
     so callers can re-run it and dedupe on run_index instead of worrying about
     firing the same thing twice.
 
-    Select wheel_spin, wheel_spin-day1 or wheel_spin-dayg. For Day 1 supply
+    Choose wheel_spin-dayg (default) or wheel_spin-day1. For Day 1 supply
     weights_kg in run order, including the initial run. Use None for missing data.
 
-      wheel_spin : fires once per streak of unchanged reruns.
+      Wheel-spinning fires once per streak of unchanged reruns.
       resilience : a non-zero edit right after >= RESILIENCE_ZERO_RUNS zeros.
       explorer   : one run with edit_distance >= EXPLORER_EDIT_DISTANCE.
       iterative  : the running count of edits (> ITERATIVE_EDIT_MIN) hits the
@@ -62,7 +62,7 @@ def detect_run_triggers(edit_distances, iterative_threshold=ITERATIVE_DEFAULT_TH
     return _detect_run_triggers(runs, wheel_spin, iterative_threshold)
 
 
-def detect_run_triggers_by_playground(runs, *, wheel_spin="wheel_spin"):
+def detect_run_triggers_by_playground(runs, *, wheel_spin="wheel_spin-dayg"):
     """The primary entry point. Breaks `runs` into runs of the same
     playground and checks each stretch on its own, using that
     playground's iterative threshold (ITERATIVE_THRESHOLDS, falling back to the
@@ -71,16 +71,15 @@ def detect_run_triggers_by_playground(runs, *, wheel_spin="wheel_spin"):
 
     For wheel_spin-day1, attach each measured weight_cleared in kg to its run.
     Reaching the goal lasts for that playground throughout this call.
-    wheel_spin-dayg and the default wheel_spin ignore weights.
+    The default wheel_spin-dayg ignores weights.
 
     Streaks reset on a playground switch. Run indices stay global."""
     return _detect_run_triggers(runs, wheel_spin)
 
 
 def _detect_run_triggers(runs, wheel_spin, iterative_threshold=None):
-    if wheel_spin not in WHEEL_SPIN_THRESHOLDS:
+    if wheel_spin not in ("wheel_spin-day1", "wheel_spin-dayg"):
         raise ValueError(f"Unknown wheel-spin detector: {wheel_spin!r}")
-    wheel_threshold = WHEEL_SPIN_THRESHOLDS[wheel_spin]
     goals_met = set()
     prev_pg = None
     out = []
@@ -111,7 +110,7 @@ def _detect_run_triggers(runs, wheel_spin, iterative_threshold=None):
                                           "value": f"recovered after {zero_streak} reruns"}))
         if ed == 0:
             zero_streak += 1
-            if zero_streak >= wheel_threshold and wheel_armed and eligible:
+            if zero_streak >= WHEEL_SPIN_ZERO_RUNS and wheel_armed and eligible:
                 out.append((wheel_spin, i, {"label": LABELS[wheel_spin],
                                             "value": f"{zero_streak} identical reruns"}))
                 wheel_armed = False

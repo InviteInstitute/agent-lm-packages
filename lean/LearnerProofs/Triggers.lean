@@ -1,5 +1,5 @@
 /-!
-# The four momentary triggers (learner_models/triggers.py)
+# The four momentary triggers with Day G (learner_models/triggers.py)
 
 `detect` copies the loop of `detect_run_triggers`, armed flags and all. `spec` says
 when each trigger fires with no state at all, only counts read off the runs before
@@ -13,12 +13,12 @@ MAX_DIFF_BLOCKS).
 namespace LearnerProofs.Triggers
 
 def resilienceZeros : Nat := 4
-def wheelZeros : Nat := 6
+def wheelZeros : Nat := 3
 def explorerDistance : Nat := 13
 
 inductive Kind where
   | resilience
-  | wheelSpin
+  | wheelSpinDayG
   | explorer
   | iterative
   deriving DecidableEq, Repr
@@ -40,7 +40,7 @@ def step (thr : Nat) (s : St) (ed : Nat) : St × List Kind :=
   if ed = 0 then
     let z := s.zeros + 1
     let fire := decide (wheelZeros ≤ z) && s.wheelArmed
-    (⟨z, s.wheelArmed && !fire, 0, true⟩, if fire then [.wheelSpin] else [])
+    (⟨z, s.wheelArmed && !fire, 0, true⟩, if fire then [.wheelSpinDayG] else [])
   else
     let c := s.iters + 1
     let fire := decide (thr ≤ c) && s.iterArmed
@@ -79,7 +79,7 @@ def editRun (l : List (Option Nat)) : Nat := l.foldl editStep 0
 edits came right before it. -/
 def firesFrom (thr z c ed : Nat) : List Kind :=
   (if 0 < ed ∧ resilienceZeros ≤ z then [.resilience] else []) ++
-  (if ed = 0 ∧ z + 1 = wheelZeros then [.wheelSpin] else []) ++
+  (if ed = 0 ∧ z + 1 = wheelZeros then [.wheelSpinDayG] else []) ++
   (if explorerDistance ≤ ed then [.explorer] else []) ++
   (if 0 < ed ∧ c + 1 = max thr 1 then [.iterative] else [])
 
@@ -112,12 +112,12 @@ theorem step_core (thr z c ed : Nat) :
   simp only [step, firesFrom, zeroStep, editStep, wheelZeros, resilienceZeros, explorerDistance]
   by_cases h : ed = 0
   · subst h
-    rcases Nat.lt_trichotomy z 5 with hz | rfl | hz
-    · simp [hm, show ¬ 5 ≤ z by omega, show z < 6 by omega, show z + 1 < 6 by omega,
-        show ¬ z = 5 by omega]
+    rcases Nat.lt_trichotomy z 2 with hz | rfl | hz
+    · simp [hm, show ¬ 2 ≤ z by omega, show z < 3 by omega, show z + 1 < 3 by omega,
+        show ¬ z = 2 by omega]
     · simp [hm]
-    · simp [hm, show 5 ≤ z by omega, show ¬ z < 6 by omega, show ¬ z + 1 < 6 by omega,
-        show ¬ z = 5 by omega]
+    · simp [hm, show 2 ≤ z by omega, show ¬ z < 3 by omega, show ¬ z + 1 < 3 by omega,
+        show ¬ z = 2 by omega]
   · have hp : 0 < ed := Nat.pos_of_ne_zero h
     by_cases h4 : 4 ≤ z <;> by_cases hc : c + 1 = max thr 1 <;> by_cases hc' : c < max thr 1
     all_goals first
@@ -221,8 +221,8 @@ theorem explorer_iff (thr : Nat) (eds : List (Option Nat)) (i : Nat) :
   rw [mem_detect]
   simp [firesAt, firesFrom]
 
-theorem wheel_spin_iff (thr : Nat) (eds : List (Option Nat)) (i : Nat) :
-    (.wheelSpin, i) ∈ detect thr eds ↔
+theorem wheel_spin_dayg_iff (thr : Nat) (eds : List (Option Nat)) (i : Nat) :
+    (.wheelSpinDayG, i) ∈ detect thr eds ↔
       eds[i]? = some (some 0) ∧ zeroStreak (eds.take i) + 1 = wheelZeros := by
   rw [mem_detect]
   constructor
@@ -294,12 +294,12 @@ theorem editRun_take_succ {eds : List (Option Nat)} {i ed : Nat} (h : eds[i]? = 
   rw [List.take_add_one, h]
   simp [editRun, editStep, Nat.pos_iff_ne_zero.1 hp]
 
-/-- **wheel_spin fires once per streak of reruns**: between two fires there is a run
+/-- **wheel_spin-dayg fires once per streak of reruns**: between two fires there is a run
 with a real edit. -/
-theorem wheel_spin_once (thr : Nat) (eds : List (Option Nat)) {i j : Nat} (hij : i < j)
-    (hi : (.wheelSpin, i) ∈ detect thr eds) (hj : (.wheelSpin, j) ∈ detect thr eds) :
+theorem wheel_spin_dayg_once (thr : Nat) (eds : List (Option Nat)) {i j : Nat} (hij : i < j)
+    (hi : (.wheelSpinDayG, i) ∈ detect thr eds) (hj : (.wheelSpinDayG, j) ∈ detect thr eds) :
     ∃ k n, i < k ∧ k < j ∧ eds[k]? = some (some (n + 1)) := by
-  rw [wheel_spin_iff] at hi hj
+  rw [wheel_spin_dayg_iff] at hi hj
   apply Classical.byContradiction
   intro hno
   have hm : ∀ x ∈ (eds.take j).drop (i + 1), x = none ∨ x = some 0 := by

@@ -13,14 +13,8 @@ TYPE_CHANGE_COST = 1.0
 EDGE_CHANGE_COST = 1.0
 
 # --- Trigger thresholds (all defined on each run's integer edit_distance) ---
-WHEEL_SPIN_ZERO_RUNS = 6         # >= this many consecutive zero-edit runs -> wheel_spin
-STUDY_WHEEL_SPIN_ZERO_RUNS = 3
+WHEEL_SPIN_ZERO_RUNS = 3
 DAY1_GOAL_KG = 2000
-WHEEL_SPIN_THRESHOLDS = {
-    "wheel_spin": WHEEL_SPIN_ZERO_RUNS,
-    "wheel_spin-day1": STUDY_WHEEL_SPIN_ZERO_RUNS,
-    "wheel_spin-dayg": STUDY_WHEEL_SPIN_ZERO_RUNS,
-}
 RESILIENCE_ZERO_RUNS = 4         # an edit after >= this many zeros -> resilience
 INACTIVE_TRIGGER_SECONDS = 240   # idle > this many seconds -> inactive
 RE_ALERT_SECONDS = 600           # re-alert a still-idle student after this many seconds.
@@ -39,7 +33,6 @@ ITERATIVE_DEFAULT_THRESHOLD = 6  # count of such runs that fires iterative
 ITERATIVE_THRESHOLDS = {"CastleCrasherPlus": 6, "CoralReefRescue": 5, "RoverRescue": 3}
 
 TRIGGER_LABELS = {
-    "wheel_spin": "Wheel-spinning",
     "wheel_spin-day1": "Wheel-spinning-day1",
     "wheel_spin-dayg": "Wheel-spinning-dayg",
     "resilience": "Resilience", "inactive": "Inactive",

@@ -19,7 +19,7 @@ def optJson {α : Type} (f : α → Json) : Option α → Json
 
 def kindName : Triggers.Kind → String
   | .resilience => "resilience"
-  | .wheelSpin => "wheel_spin"
+  | .wheelSpinDayG => "wheel_spin-dayg"
   | .explorer => "explorer"
   | .iterative => "iterative"
 

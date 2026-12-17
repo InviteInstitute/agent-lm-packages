@@ -83,7 +83,7 @@ def main():
     for r in runs:
         print(f"  run {r['index']}: edit_distance={r['edit_distance']}  playground={r['playground']}")
 
-    # 4. Momentary triggers. Six identical reruns cross WHEEL_SPIN_ZERO_RUNS (=6).
+    # 4. Momentary triggers. Day G fires once on the third unchanged rerun.
     print("\n" + BAR)
     print("4. detect_run_triggers_by_playground, momentary triggers")
     print(BAR)
@@ -114,7 +114,7 @@ def main():
     print(f"  just fired again? {detect_inactive_trigger(last_event, now=now, last_inactive_fire=(-1, now))}"
           "  (None, not due for re-alert yet)")
 
-    assert any(t == "wheel_spin" for t, _i, _d in fires), "expected wheel_spin to fire"
+    assert [(t, i) for t, i, _ in fires] == [("wheel_spin-dayg", 3)]
     assert fire and fire[0] == "inactive"
     from goal_strategy import goal_profiles_from_events
     goal_events = [make_run(t0, playground="CastleCrasherPlus"),

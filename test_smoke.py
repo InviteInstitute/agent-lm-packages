@@ -6,6 +6,8 @@ Requires `apted` (installed automatically with `pip install .`).
 import json
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from log_parser_delta_engine import (
     generate_compact_prompt, generate_compact_prompt_from_project,
     generate_readable_text, generate_readable_lines,
@@ -368,31 +370,31 @@ def test_playground_switch_resets_distance():
 # ---------------------------------------------------------------------------
 # learner_models: triggers
 # ---------------------------------------------------------------------------
-def test_wheel_spin_fires():
-    fired = {t for (t, _i, _d) in detect_run_triggers([None, 0, 0, 0, 0, 0, 0])}
-    assert "wheel_spin" in fired
+def test_dayg_is_the_default_and_fires_once_per_streak():
+    edits = [None] + [0] * 8
+    assert detect_run_triggers(edits) == [
+        ("wheel_spin-dayg", 3, {"label": "Wheel-spinning-dayg", "value": "3 identical reruns"})
+    ]
 
 
-def test_wheel_spin_dedupes():
-    fired = [(t, i) for (t, i, _d) in detect_run_triggers([None, 0, 0, 0, 0, 0, 0, 0, 0])]
-    wheel_fires = [(t, i) for (t, i) in fired if t == "wheel_spin"]
-    assert len(wheel_fires) == 1
+def test_removed_wheel_spin_name_is_rejected():
+    with pytest.raises(ValueError, match="Unknown wheel-spin detector"):
+        detect_run_triggers_by_playground([], wheel_spin="wheel_spin")
 
 
-def test_study_wheel_spin_variants_leave_default_alone():
+def test_study_wheel_spin_variants_fire_on_third_rerun():
     xml = ws(started(drive("a", 100)))
     runs = compute_run_edit_distances(
         [_make_run(i, xml, "CastleCrasherPlus") for i in range(8)]
     )["runs"]
     for run in runs:
         run["weight_cleared"] = 1999
-    for name, label, index in [
-        ("wheel_spin-day1", "Wheel-spinning-day1", 3),
-        ("wheel_spin-dayg", "Wheel-spinning-dayg", 3),
-        ("wheel_spin", "Wheel-spinning", 6),
+    for name, label in [
+        ("wheel_spin-day1", "Wheel-spinning-day1"),
+        ("wheel_spin-dayg", "Wheel-spinning-dayg"),
     ]:
         assert detect_run_triggers_by_playground(runs, wheel_spin=name) == [
-            (name, index, {"label": label, "value": f"{index} identical reruns"})
+            (name, 3, {"label": label, "value": "3 identical reruns"})
         ]
 
 

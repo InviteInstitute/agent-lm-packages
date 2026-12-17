@@ -113,7 +113,7 @@ compute_run_edit_distances(events)
 
 ### Triggers
 
-Each fire is a `(trigger_type, run_index, detail)` tuple. Here the student ran the same code seven
+Each fire is a `(trigger_type, run_index, detail)` tuple. Here the student ran the same code four
 times in a row.
 
 ```python
@@ -121,12 +121,12 @@ detect_run_triggers_by_playground(runs)
 ```
 
 ```python
-[("wheel_spin", 6, {"label": "Wheel-spinning", "value": "6 identical reruns"})]
+[("wheel_spin-dayg", 3, {"label": "Wheel-spinning-dayg", "value": "3 identical reruns"})]
 ```
 
-The [Shan study variants](learner_models/README.md#shan-study) use three unchanged
-reruns. Select `wheel_spin="wheel_spin-day1"` for the 2,000 kg goal check or
-`wheel_spin="wheel_spin-dayg"` to ignore weight.
+The [Shan study variants](learner_models/README.md#shan-study) both use three unchanged
+reruns. Day G is the default and ignores weight. For Day 1, supply each run's
+`weight_cleared` in kg and select `wheel_spin="wheel_spin-day1"` to check the 2,000 kg goal.
 
 The `inactive` trigger has its own call and returns the same tuple shape.
 
@@ -281,7 +281,7 @@ cd .. && python -m pytest -q test_lean_model.py
 
 | File | Proves |
 |---|---|
-| `Triggers.lean` | the trigger loop equals a stateless rule for each of the four triggers, wheel_spin fires once per streak of reruns and iterative once per stretch of edits, and the triggers in one playground stretch never depend on runs in another |
+| `Triggers.lean` | the default trigger loop matches the rules for each playground stretch, `wheel_spin-dayg` fires once per streak of three or more reruns and iterative fires once per stretch of edits |
 | `Inactive.lean` | every stored inactive fire gets its own run index (all -1 or below), a re-alert waits RE_ALERT_SECONDS, a new idle streak fires at once |
 | `Cost.lean` | rename costs are symmetric, zero only between equal nodes, never above an insert or delete, and obey the triangle inequality exactly when FIELD_CHANGE_COST ≤ 2 × TYPE_CHANGE_COST |
 | `Segment.lean` | episodes are ordered and never overlap, none runs across an INACTIVE_PAUSE, every CODE/RUN/RESET event lands in one, pause lengths stay in their ranges |
