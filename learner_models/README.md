@@ -21,7 +21,7 @@ from learner_models import (
 )
 
 runs             = compute_run_edit_distances(events)["runs"]  # APTED edit distance per run
-fires            = detect_run_triggers_by_playground(runs)     # [(type, run_index, detail), ...]
+fires            = detect_run_triggers_by_playground(runs, wheel_spin="wheel_spin-dayg")
 episodes, pauses = segment_session(events)                     # CODE/RUN/RESET episodes + pauses
 ```
 
@@ -156,16 +156,16 @@ The fifth trigger, `inactive`, uses elapsed time.
 
 | trigger | rule | kind | constant |
 |---|---|---|---|
-| `wheel_spin-dayg` (default) | 3+ zero-edit runs in a row | momentary | `WHEEL_SPIN_ZERO_RUNS` |
+| `wheel_spin-dayg` | 3+ zero-edit runs in a row | momentary | `WHEEL_SPIN_ZERO_RUNS` |
 | `wheel_spin-day1` | 3+ zero-edit runs in a row with a measured result and the task goal still unmet | momentary | `WHEEL_SPIN_ZERO_RUNS`, `DAY1_GOAL_KG` |
 | `resilience` | a real edit right after 4+ zeros (got unstuck) | momentary | `RESILIENCE_ZERO_RUNS` |
 | `explorer` | one run with edit_distance 13+ (big rewrite) | momentary | `EXPLORER_EDIT_DISTANCE` |
 | `iterative` | 6+ runs with edit_distance 1+ (steady editing) | momentary | `ITERATIVE_DEFAULT_THRESHOLD` (per-playground overrides in `ITERATIVE_THRESHOLDS`) |
 | `inactive` | no event for 240s+ | sustained | `INACTIVE_TRIGGER_SECONDS` |
 
-By default the four momentary triggers are pure functions of the edit-distance sequence
-(`detect_run_triggers` / `detect_run_triggers_by_playground`). The thresholds are in
-`constants.py`. Each fire is `(trigger_type, run_index, detail)`. Dedupe on `run_index`.
+Day G uses edit distances alone. Day 1 also reads the weight cleared on each run.
+The thresholds are in `constants.py`. Each fire is `(trigger_type, run_index, detail)`.
+Dedupe on `run_index`.
 
 `detect_run_triggers_by_playground` divides `runs` into same-playground stretches and runs the
 detection on each stretch. The counters reset on a playground switch. Each playground uses its own
@@ -173,8 +173,8 @@ detection on each stretch. The counters reset on a playground switch. Each playg
 
 ### Shan study
 
-Choose one wheel-spinning detector per call. The other triggers keep their usual rules.
-Day G is the default.
+Both trigger functions require the `wheel_spin` keyword on every call.
+Omitting it raises `TypeError`. The other triggers keep their usual rules.
 
 | `wheel_spin` argument and returned trigger type | When it fires |
 |---|---|
@@ -200,7 +200,7 @@ day1 = detect_run_triggers_by_playground(runs, wheel_spin="wheel_spin-day1")
 dayg = detect_run_triggers_by_playground(runs, wheel_spin="wheel_spin-dayg")
 ```
 
-For a single task, `detect_run_triggers` accepts the same `wheel_spin` argument.
+For a single task, `detect_run_triggers` requires the same `wheel_spin` argument.
 For Day 1, also pass `weights_kg` with one value per edit distance, including the
 initial run. Use `None` for missing results.
 

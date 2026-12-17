@@ -117,15 +117,15 @@ Each fire is a `(trigger_type, run_index, detail)` tuple. Here the student ran t
 times in a row.
 
 ```python
-detect_run_triggers_by_playground(runs)
+detect_run_triggers_by_playground(runs, wheel_spin="wheel_spin-dayg")
 ```
 
 ```python
 [("wheel_spin-dayg", 3, {"label": "Wheel-spinning-dayg", "value": "3 identical reruns"})]
 ```
 
-The [Shan study variants](learner_models/README.md#shan-study) both use three unchanged
-reruns. Day G is the default and ignores weight. For Day 1, supply each run's
+Choose a [Shan study variant](learner_models/README.md#shan-study) on every call.
+Both use three unchanged reruns. Day G ignores weight. For Day 1, supply each run's
 `weight_cleared` in kg and select `wheel_spin="wheel_spin-day1"` to check the 2,000 kg goal.
 
 The `inactive` trigger has its own call and returns the same tuple shape.
@@ -234,7 +234,7 @@ Each function reads only what it needs:
 | Function | Reads | Returns |
 |---|---|---|
 | `compute_run_edit_distances(events)` | `runProject` events, their `content` (`project.workspace`, `playground`) and `ts` | `{"runs": [{"index", "edit_distance", "ts", "playground"}]}` |
-| `detect_run_triggers_by_playground(runs)` | the `runs` list above | `[(trigger_type, run_index, detail)]` |
+| `detect_run_triggers_by_playground(runs, wheel_spin=...)` | the `runs` list above and a required choice of `wheel_spin-day1` or `wheel_spin-dayg` | `[(trigger_type, run_index, detail)]` |
 | `segment_session(events)` | every event's `event_type` + `ts` (ignores `content`) | `(episodes, pauses)` |
 | `generate_compact_prompt(xml_string)` | one workspace XML string | pseudo-code `str`, or `None` if empty |
 | `generate_compact_prompt_from_project(project)` | the `content.project` value (dict or JSON string) | pseudo-code `str`, or `None` if empty |
@@ -281,7 +281,7 @@ cd .. && python -m pytest -q test_lean_model.py
 
 | File | Proves |
 |---|---|
-| `Triggers.lean` | the default trigger loop matches the rules for each playground stretch, `wheel_spin-dayg` fires once per streak of three or more reruns and iterative fires once per stretch of edits |
+| `Triggers.lean` | the Day G trigger loop matches the rules for each playground stretch, `wheel_spin-dayg` fires once per streak of three or more reruns and iterative fires once per stretch of edits |
 | `Inactive.lean` | every stored inactive fire gets its own run index (all -1 or below), a re-alert waits RE_ALERT_SECONDS, a new idle streak fires at once |
 | `Cost.lean` | rename costs are symmetric, zero only between equal nodes, never above an insert or delete, and obey the triangle inequality exactly when FIELD_CHANGE_COST ≤ 2 × TYPE_CHANGE_COST |
 | `Segment.lean` | episodes are ordered and never overlap, none runs across an INACTIVE_PAUSE, every CODE/RUN/RESET event lands in one, pause lengths stay in their ranges |

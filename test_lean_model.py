@@ -44,7 +44,8 @@ def test_triggers_match():
     cases = [(rng.randint(0, 7), edit_distances(rng)) for _ in range(CASES)]
     got = ask([{"fn": "triggers", "thr": thr, "eds": eds} for thr, eds in cases])
     for (thr, eds), lean in zip(cases, got):
-        assert lean == fires(detect_run_triggers(eds, iterative_threshold=thr)), (thr, eds)
+        py = detect_run_triggers(eds, iterative_threshold=thr, wheel_spin="wheel_spin-dayg")
+        assert lean == fires(py), (thr, eds)
 
 
 def test_triggers_by_playground_match():
@@ -61,7 +62,8 @@ def test_triggers_by_playground_match():
     got = ask([{"fn": "by_playground", "runs": [[r["playground"], r["edit_distance"]] for r in runs]}
                for runs in cases])
     for runs, lean in zip(cases, got):
-        assert lean == fires(detect_run_triggers_by_playground(runs)), runs
+        py = detect_run_triggers_by_playground(runs, wheel_spin="wheel_spin-dayg")
+        assert lean == fires(py), runs
 
 
 def test_inactive_match():

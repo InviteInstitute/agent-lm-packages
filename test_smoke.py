@@ -370,9 +370,15 @@ def test_playground_switch_resets_distance():
 # ---------------------------------------------------------------------------
 # learner_models: triggers
 # ---------------------------------------------------------------------------
-def test_dayg_is_the_default_and_fires_once_per_streak():
+@pytest.mark.parametrize("detect", [detect_run_triggers, detect_run_triggers_by_playground])
+def test_wheel_spin_selection_is_required(detect):
+    with pytest.raises(TypeError, match="wheel_spin"):
+        detect([])
+
+
+def test_dayg_fires_once_per_streak():
     edits = [None] + [0] * 8
-    assert detect_run_triggers(edits) == [
+    assert detect_run_triggers(edits, wheel_spin="wheel_spin-dayg") == [
         ("wheel_spin-dayg", 3, {"label": "Wheel-spinning-dayg", "value": "3 identical reruns"})
     ]
 
@@ -444,23 +450,26 @@ def test_day1_ignores_invalid_weights_and_keeps_other_triggers():
 
 
 def test_resilience_fires():
-    fired = {t for (t, _i, _d) in detect_run_triggers([None, 0, 0, 0, 0, 3])}
+    fires = detect_run_triggers([None, 0, 0, 0, 0, 3], wheel_spin="wheel_spin-dayg")
+    fired = {t for t, _, _ in fires}
     assert "resilience" in fired
 
 
 def test_explorer_fires():
-    fired = {t for (t, _i, _d) in detect_run_triggers([None, 20])}
+    fires = detect_run_triggers([None, 20], wheel_spin="wheel_spin-dayg")
+    fired = {t for t, _, _ in fires}
     assert "explorer" in fired
 
 
 def test_iterative_fires():
-    fired = {t for (t, _i, _d) in detect_run_triggers([None, 1, 1, 1, 1, 1, 1])}
+    fires = detect_run_triggers([None, 1, 1, 1, 1, 1, 1], wheel_spin="wheel_spin-dayg")
+    fired = {t for t, _, _ in fires}
     assert "iterative" in fired
 
 
 def test_triggers_empty_sequence():
-    assert detect_run_triggers([]) == []
-    assert detect_run_triggers([None]) == []
+    assert detect_run_triggers([], wheel_spin="wheel_spin-dayg") == []
+    assert detect_run_triggers([None], wheel_spin="wheel_spin-dayg") == []
 
 
 # ---------------------------------------------------------------------------

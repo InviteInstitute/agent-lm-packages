@@ -116,7 +116,8 @@ def test_raw_session_replays_through_every_package():
     runs = compute_run_edit_distances(events)["runs"]
     assert [r["edit_distance"] for r in runs] == [None, 1, 0, 0, 0, 0, 0, 0]
     assert {r["playground"] for r in runs} == {"CastleCrasherPlus"}
-    assert [(t, i) for t, i, _ in detect_run_triggers_by_playground(runs)] == [("wheel_spin-dayg", 4)]
+    fires = detect_run_triggers_by_playground(runs, wheel_spin="wheel_spin-dayg")
+    assert [(t, i) for t, i, _ in fires] == [("wheel_spin-dayg", 4)]
 
     episodes, pauses = segment_session(events)
     assert [e["episode_type"] for e in episodes][:4] == ["CODE", "RUN", "CODE", "RUN"]

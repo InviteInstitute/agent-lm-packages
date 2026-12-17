@@ -37,13 +37,13 @@ from .constants import (
 # The four momentary triggers
 # ---------------------------------------------------------------------------
 def detect_run_triggers(edit_distances, iterative_threshold=ITERATIVE_DEFAULT_THRESHOLD, *,
-                        wheel_spin="wheel_spin-dayg", weights_kg=None):
+                        wheel_spin, weights_kg=None):
     """One pass over the edit_distance sequence (its first element is None). Returns
     a (trigger_type, run_index, detail) tuple for each fire. It's deterministic,
     so callers can re-run it and dedupe on run_index instead of worrying about
     firing the same thing twice.
 
-    Choose wheel_spin-dayg (default) or wheel_spin-day1. For Day 1 supply
+    Choose wheel_spin-day1 or wheel_spin-dayg. For Day 1 supply
     weights_kg in run order, including the initial run. Use None for missing data.
 
       Wheel-spinning fires once per streak of unchanged reruns.
@@ -62,7 +62,7 @@ def detect_run_triggers(edit_distances, iterative_threshold=ITERATIVE_DEFAULT_TH
     return _detect_run_triggers(runs, wheel_spin, iterative_threshold)
 
 
-def detect_run_triggers_by_playground(runs, *, wheel_spin="wheel_spin-dayg"):
+def detect_run_triggers_by_playground(runs, *, wheel_spin):
     """The primary entry point. Breaks `runs` into runs of the same
     playground and checks each stretch on its own, using that
     playground's iterative threshold (ITERATIVE_THRESHOLDS, falling back to the
@@ -71,7 +71,7 @@ def detect_run_triggers_by_playground(runs, *, wheel_spin="wheel_spin-dayg"):
 
     For wheel_spin-day1, attach each measured weight_cleared in kg to its run.
     Reaching the goal lasts for that playground throughout this call.
-    The default wheel_spin-dayg ignores weights.
+    The wheel_spin-dayg variant ignores weights.
 
     Streaks reset on a playground switch. Run indices stay global."""
     return _detect_run_triggers(runs, wheel_spin)

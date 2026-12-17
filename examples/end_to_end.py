@@ -87,7 +87,7 @@ def main():
     print("\n" + BAR)
     print("4. detect_run_triggers_by_playground, momentary triggers")
     print(BAR)
-    fires = detect_run_triggers_by_playground(runs)
+    fires = detect_run_triggers_by_playground(runs, wheel_spin="wheel_spin-dayg")
     if fires:
         for ttype, idx, detail in fires:
             print(f"  {ttype:12} @ run {idx}: {detail['label']}, {detail['value']}")
@@ -124,7 +124,7 @@ def main():
         outcomes_by_run_index={0: {"playground_data": {"weight_cleared": 700},
                                    "end_status": "completed"}})
     goal_distances = compute_run_edit_distances(goal_events)["runs"]
-    goal_triggers = detect_run_triggers_by_playground(goal_distances)
+    goal_triggers = detect_run_triggers_by_playground(goal_distances, wheel_spin="wheel_spin-dayg")
     print("\n" + BAR)
     print("7. Goal evidence joined to learner-model run indices")
     print(BAR)
